@@ -1,6 +1,6 @@
 // Server-only AI fallback. It never sends WhatsApp messages or chooses a phone.
 // Provider keys stay in Railway variables. No automatic switch to a paid provider.
-const countries=['سوريا','الأردن','العراق','السعودية','الإمارات','لبنان','عُمان','الكويت','قطر','البحرين','تركيا','مصر','اليمن'];
+const countries=['سوريا','الأردن','العراق','السعودية','الإمارات','لبنان','عُمان','الكويت','قطر','البحرين','تركيا','مصر','اليمن','ليبيا','السودان','فلسطين','المغرب','الجزائر','تونس'];
 const nullableString={type:['string','null']};
 const properties={publish:{type:'boolean'},kind:{type:'string',enum:['load','truck_available','unknown']},from_city:nullableString,to_city:nullableString,from_country:{type:['string','null'],enum:[...countries,null]},to_country:{type:['string','null'],enum:[...countries,null]},cargo_type:nullableString,vehicle_type:nullableString,weight_tons:{type:['number','null']},trucks_required:{type:['integer','null']},confidence:{type:'number'}};
 const providers={
