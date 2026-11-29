@@ -30,12 +30,17 @@ test('Arabic written with Urdu characters is understood',()=>{
 test('two loading jobs retain separate destinations and trailer counts',()=>{
  for(const [raw,from,destinations,counts] of [
  ['مطلوب ستاير\nمياه وزن نظامي\nمن جده للرياض\nمن جده للدمام','جدة',['الرياض','الدمام'],[1,1]],
- ['السلام عليكم\nتحميل غدا الجمعة\nمن جده ساحه بالخمره\nالى الدمام\nكنتنر وزن نظامي 26\nحديد وزن نظامي 26\nوايضآ\nمن جده الخمره الى الرياض ساحه\nحديد وير ملفوف وزن نظامي\nخشب وزن نظامي\n0550495662','جدة الخمرة',['الدمام','الرياض'],[1,1]],
- ['مطلوب 2 سطحه او جوانب المانى من صعبر الى الرياض\nمطلوب 4 سطحه او جوانب المانى من صعبر الى الخرج\nالتحميل السبت\n0506965053','صعبر',['الرياض','الخرج'],[2,4]]
+ ['السلام عليكم\nتحميل غدا الجمعة\nمن جده ساحه بالخمره\nالى الدمام\nكنتنر وزن نظامي 26\nحديد وزن نظامي 26\nوايضآ\nمن جده الخمره الى الرياض ساحه\nحديد وير ملفوف وزن نظامي\nخشب وزن نظامي\n+966550495662','جدة الخمرة',['الدمام','الرياض'],[1,1]],
+ ['مطلوب 2 سطحه او جوانب المانى من صعبر الى الرياض\nمطلوب 4 سطحه او جوانب المانى من صعبر الى الخرج\nالتحميل السبت\n+966506965053','صعبر',['الرياض','الخرج'],[2,4]]
  ]){
   const parts=api.freightParts(raw,phone);assert.equal(parts.length,2,raw);
   parts.forEach((part,i)=>{const p=api.parse(part,phone);assert(p.publishable,JSON.stringify({part,p}));assert.equal(p.load.from_city,from);assert.equal(p.load.to_city,destinations[i]);assert.equal(p.load.trucks_required,counts[i]);});
  }
+});
+test('multiple jobs with an unresolved local contact retain their routes but are not published under a guessed country code',()=>{
+ const raw='مطلوب 2 سطحه من صعبر الى الرياض\nمطلوب 4 سطحه من صعبر الى الخرج\n0506965053';
+ const parts=api.freightParts(raw,phone);assert.equal(parts.length,2);
+ for(const part of parts){const p=api.parse(part,phone);assert.equal(p.publishable,false);assert.equal(p.reason,'contact_number_missing');assert.equal(p.load.from_city,'صعبر');}
 });
 test('delivery journal survives restart, prunes only old dedupe entries, and retains pending jobs',async()=>{
  const folder=await mkdtemp(join(tmpdir(),'easttrucks-delivery-'));const path=join(folder,'state.json');
