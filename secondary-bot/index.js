@@ -174,7 +174,7 @@ function editDistance(a       ,b       ){
   return dp[n];
 }
 function inferCountry(place=""){
- const n=normalize(place).replace(/[^\p{L}\p{N}\s]/gu,"").trim();
+ const n=normalize(place).replace(/[^\p{L}\p{N}\s/،]/gu,"").trim();
  if(!n)return null;
  if(cityCountry.has(n))return cityCountry.get(n);
  if(countryAliases.has(n))return countryAliases.get(n);
@@ -407,34 +407,43 @@ async function resolveSenderPhone(sock,m){
  return null;
 }
 function normalizeContact(raw, fallback, country, destinationCountry){
-  const dial    ={"السعودية":"966","سوريا":"963","الأردن":"962","العراق":"964","الإمارات":"971","لبنان":"961","عُمان":"968","الكويت":"965","قطر":"974","البحرين":"973","تركيا":"90","مصر":"20","اليمن":"967","ليبيا":"218","السودان":"249","فلسطين":"970","المغرب":"212","الجزائر":"213","تونس":"216"};
-  const cc=country?dial[country]:null;
-  const format=(value            )=>{
-    if(!value)return null;
-    let s=normalize(value).replace(/[\s()-]/g,"");
-    if(s.startsWith("00"))s="+"+s.slice(2);
-    if(s.startsWith("+"))return /^\+[1-9]\d{6,14}$/.test(s)?s:null;
-    const digits=s.replace(/\D/g,"");
-    // A domestic Egyptian mobile has 11 digits. On Egypt routes the loading
-    // country's dial code is not evidence that the contact belongs there.
-    if (/^01[0125][0-9]{8}$/.test(digits)) return '+20'+digits.slice(1);
-    if(cc){
-      if(digits.startsWith(cc))return "+"+digits;
-      if(digits.startsWith("0"))return "+"+cc+digits.replace(/^0+/,"");
-      if(digits.length<=10)return "+"+cc+digits;
-    }
-    return digits.length>=11?"+"+digits:digits;
-  };
-  const rawFormatted=format(raw);
-  const fallbackFormatted=format(fallback);
-  if(!rawFormatted)return fallbackFormatted;
-  if(fallbackFormatted){
-    const rd=rawFormatted.replace(/\D/g,"");
-    const fd=fallbackFormatted.replace(/\D/g,"");
-    const local=rd.replace(/^0+/,"");
-    if(fd.endsWith(local))return fallbackFormatted;
+  // International format is authoritative. A route is NOT proof of a phone's country.
+  const compact=value=>normalize(value||'').replace(/[\s().-]/g,'').replace(/^00/,'+');
+  const international=value=>/^\+[1-9]\d{6,14}$/.test(value)?value:null;
+  const r=compact(raw), f=international(compact(fallback));
+  if(!r)return f;
+  if(r.startsWith('+'))return international(r);
+  if(!/^\d{7,15}$/.test(r))return null;
+  if(f&&f.slice(1).endsWith(r.replace(/^0/,'')))return f;
+  // Common mobile patterns for the covered markets, intentionally conservative.
+  // Local numbers matching more than one country remain unresolved.
+  const plans=[
+    ['20',/^01[0125]\d{8}$/, /^1[0125]\d{8}$/],
+    ['966',/^05\d{8}$/, /^5\d{8}$/],
+    ['971',/^05[024568]\d{7}$/, /^5[024568]\d{7}$/],
+    ['963',/^09\d{8}$/, /^9\d{8}$/],
+    ['962',/^07[789]\d{7}$/, /^7[789]\d{7}$/],
+    ['964',/^07\d{9}$/, /^7\d{9}$/],
+    ['961',/^(?:03\d{6}|(?:70|71|76|78|79|81)\d{6})$/, /^(?:3\d{6}|(?:70|71|76|78|79|81)\d{6})$/],
+    ['968',/^[79]\d{7}$/, /^[79]\d{7}$/],
+    ['965',/^[569]\d{7}$/, /^[569]\d{7}$/],
+    ['974',/^[3567]\d{7}$/, /^[3567]\d{7}$/],
+    ['973',/^[36]\d{7}$/, /^[36]\d{7}$/],
+    ['90',/^05\d{9}$/, /^5\d{9}$/],
+    ['967',/^0?7[01378]\d{7}$/, /^7[01378]\d{7}$/],
+    ['218',/^0?9[1-5]\d{7}$/, /^9[1-5]\d{7}$/],
+    ['249',/^0?[19]\d{8}$/, /^[19]\d{8}$/],
+    ['970',/^0?5[69]\d{7}$/, /^5[69]\d{7}$/],
+    ['212',/^0?[67]\d{8}$/, /^[67]\d{8}$/],
+    ['213',/^0?[567]\d{8}$/, /^[567]\d{8}$/],
+    ['216',/^[2459]\d{7}$/, /^[2459]\d{7}$/]
+  ];
+  const candidates=new Set();
+  for(const [dial,local,national] of plans){
+    if(r.startsWith(dial)&&national.test(r.slice(dial.length)))candidates.add('+'+r);
+    if(local.test(r))candidates.add('+'+dial+r.replace(/^0/,''));
   }
-  return rawFormatted;
+  return candidates.size===1?[...candidates][0]:null;
 }
 function trailer(text       ){
   const n=normalize(text);
