@@ -114,6 +114,27 @@ trailers.unshift([/(?:^|[^\p{L}])تك(?=$|[^\p{L}])/u,"تك"],[/(?:^|[^\p{L}])ا
 add("سوريا",["سرمده","الدانا","دانا"]);
 add("السعودية",["ميناء ينبع التجاري","ميناء نيوم","ملهم","الدوادمي","الدوادمى"]);
 add("مصر",["نويبع","القطامية","القطاميه","الإسكندرية","اسكندريه","مطار القاهرة","مطار القاهره","مطار القاهره قرية البضائع"]);
+
+// Curated administrative names and freight hubs. Do not infer a country from an unknown spelling.
+add("مصر",["سفاجا","سفاجه","ميناء سفاجا","البحر الأحمر","البحر الاحمر","الغردقة","القاهرة","الجيزة","الإسكندرية","الاسكندرية","القليوبية","الشرقية","الدقهلية","البحيرة","كفر الشيخ","الغربية","المنوفية","دمياط","بورسعيد","بور سعيد","الإسماعيلية","الاسماعيلية","السويس","شمال سيناء","جنوب سيناء","الفيوم","بني سويف","المنيا","أسيوط","سوهاج","قنا","الأقصر","أسوان","الوادي الجديد","مطروح","العاشر من رمضان","مدينة العاشر من رمضان","السادس من أكتوبر","6 أكتوبر","اكتوبر","الروبيكي","طريق الروبيكي امازون","العبور","بدر القاهرة","السادات","العين السخنة","ميناء العين السخنة","ميناء نويبع","طابا","العريش","رفح المصرية"]);
+add("سوريا",["دير الزور","ريف دمشق","القنيطرة","السويداء","طرطوس","اللاذقية","إدلب","الحسكة","الرقة","درعا","حمص","حماة","حلب","دمشق"]);
+add("السعودية",["منطقة الرياض","منطقة مكة المكرمة","منطقة المدينة المنورة","المنطقة الشرقية السعودية","منطقة عسير","عسير","منطقة القصيم","منطقة حائل","منطقة تبوك","منطقة الحدود الشمالية","الحدود الشمالية","منطقة جازان","منطقة نجران","منطقة الباحة","الباحة","منطقة الجوف"]);
+add("العراق",["صلاح الدين","نينوى","ديالى","واسط","ميسان","ذي قار","المثنى","القادسية","بابل","كربلاء","الأنبار","بغداد","البصرة","أربيل","السليمانية","دهوك","كركوك","النجف","حلبجة"]);
+add("الإمارات",["إمارة دبي","إمارة أبوظبي","أبو ظبي","إمارة الشارقة","إمارة عجمان","إمارة أم القيوين","إمارة رأس الخيمة","إمارة الفجيرة"]);
+add("عُمان",["محافظة مسقط","ظفار","مسندم","شمال الباطنة","جنوب الباطنة","شمال الشرقية","جنوب الشرقية","الداخلية عمان","الظاهرة عمان","الوسطى عمان","البريمي"]);
+add("الأردن",["محافظة العاصمة الأردن","محافظة البلقاء","البلقاء","محافظة إربد","محافظة الزرقاء","محافظة المفرق","محافظة جرش","محافظة عجلون","محافظة مادبا","محافظة الكرك","محافظة الطفيلة","محافظة معان","محافظة العقبة"]);
+add("الكويت",["محافظة العاصمة الكويت","حولي","الفروانية","مبارك الكبير","الأحمدي","الجهراء"]);
+add("البحرين",["محافظة العاصمة البحرين","المحافظة الشمالية البحرين","المحافظة الجنوبية البحرين","محافظة المحرق"]);
+add("قطر",["أم صلال","الظعاين","الشحانية","الشمال قطر","بلدية الدوحة","بلدية الريان","بلدية الوكرة","بلدية الخور والذخيرة"]);
+add("لبنان",["جبل لبنان","لبنان الشمالي","لبنان الجنوبي","بعلبك الهرمل","الهرمل","كسروان جبيل"]);
+add("اليمن",["أمانة العاصمة","محافظة صنعاء","حضرموت","شبوة","أبين","لحج","الضالع","البيضاء اليمن","المهرة","الجوف اليمن","حجة","صعدة","عمران","ذمار","ريمة","المحويت","سقطرى"]);
+add("ليبيا",["طرابلس ليبيا","بنغازي","مصراتة","سبها","طبرق","سرت","ميناء الخمس","معبر رأس جدير"]);
+add("السودان",["الخرطوم","بورتسودان","أم درمان","كسلا","القضارف","سنار","ولاية الجزيرة السودان","وادي حلفا"]);
+add("فلسطين",["رام الله","نابلس","جنين","طولكرم","قلقيلية","سلفيت","طوباس","أريحا فلسطين","بيت لحم","الخليل","غزة","خان يونس","دير البلح","رفح الفلسطينية"]);
+add("المغرب",["الدار البيضاء","الرباط","طنجة","أكادير","فاس","مراكش","وجدة","ميناء طنجة المتوسط"]);
+add("الجزائر",["الجزائر العاصمة","وهران","قسنطينة","عنابة","سطيف","تلمسان","بجاية","ورقلة"]);
+add("تونس",["تونس العاصمة","صفاقس","سوسة","بنزرت","قابس","مدنين","ميناء رادس"]);
+
 add("السعودية",["القصيم بريدة","القصيم بريده"]);
 trailers.unshift([/(?:^|[^\p{L}])ستارا(?=$|[^\p{L}])/u,"ستارة"]);
 function placeBoundary(text,index){
@@ -153,18 +174,15 @@ function editDistance(a       ,b       ){
   return dp[n];
 }
 function inferCountry(place=""){
-  const n=normalize(place).replace(/[^\p{L}\p{N}\s]/gu,"").trim();
-  if(cityCountry.has(n)) return cityCountry.get(n)||null;
-  for(const [city,country] of cityCountry){ if(n.includes(city)||city.includes(n)) return country; }
-  let bestCountry=null,best=99;
-  for(const [city,country] of cityCountry){
-    const maxLen=Math.max(n.length,city.length);
-    if(Math.abs(n.length-city.length)>2)continue;
-    const d=editDistance(n,city);
-    const allowed=maxLen>=8?2:1;
-    if(d<=allowed&&d<best){best=d;bestCountry=country;}
-  }
-  return bestCountry;
+ const n=normalize(place).replace(/[^\p{L}\p{N}\s]/gu,"").trim();
+ if(!n)return null;
+ if(cityCountry.has(n))return cityCountry.get(n);
+ if(countryAliases.has(n))return countryAliases.get(n);
+ const compound=n.split(/\s*[/،]\s*/u);
+ if(compound.length>1){const countries=compound.map(c=>cityCountry.get(c));return countries.every(c=>c&&c===countries[0])?countries[0]:null;}
+ // Do not assign arbitrary countries through substring or edit-distance matching.
+ const endpoint=explicitEndpoint(n);
+ return endpoint?.country||null;
 }
 function colloquialCottonRoute(text       ){
   const n=normalize(text);
@@ -179,7 +197,7 @@ const countryAliases=new Map([
  ['قطر','قطر'],['الاردن','الأردن'],['سوريا','سوريا'],['العراق','العراق'],
  ['الامارات','الإمارات'],['الامارات العربية المتحدة','الإمارات'],['لبنان','لبنان'],
  ['سلطنة عمان','عُمان'],['الكويت','الكويت'],['البحرين','البحرين'],
- ['تركيا','تركيا'],['مصر','مصر'],['اليمن','اليمن']
+ ['تركيا','تركيا'],['مصر','مصر'],['اليمن','اليمن'],['ليبيا','ليبيا'],['السودان','السودان'],['فلسطين','فلسطين'],['المغرب','المغرب'],['الجزائر','الجزائر'],['تونس','تونس']
 ]);
 function explicitEndpoint(value){
  const n=normalize(value).replace(/^[\s،,:-]+|[\s،,:.-]+$/gu,'');
@@ -190,6 +208,7 @@ function explicitEndpoint(value){
   for(const suffix of [' '+alias,' في '+alias]){
    if(!n.endsWith(suffix))continue;
    const city=n.slice(0,-suffix.length).trim();
+   if(city===normalize("سفاجا")&&country==="مصر")return {city:"سفاجا",country};
    if(cityCountry.get(city)===country)return {city:canonicalPlace(city),country};
   }
  }
@@ -324,6 +343,8 @@ function route(text){
  const repeated=repeatedOriginRoute(text);if(repeated)return repeated;
  const multiple=multiDestinationRoute(text);if(multiple)return multiple;
  const explicit=explicitRoute(text);if(explicit)return explicit;
+ // A Safaga ferry/transit mention alone is not a delivery endpoint.
+ if(/(?:^|[^\p{L}])(?:طريق|ط|عبر|ترصيص|ترانزيت|عن طريق)\s+(?:ميناء\s+)?سفاج[اه](?=$|[^\p{L}])/u.test(geographyText(text)))return null;
  // Never let a return depot substitute for an unrecognized delivery city.
  if(/(?:ارجاع|إرجاع|اعادة|إعادة|الفارغ|return)/iu.test(text)&&/(?:^|[^\p{L}])من\s+.+?\s+(?:الى|إلى|الي)\s+/u.test(routeLinesText(text)))return null;
  const n=geographyText(text), hits=[];
@@ -386,18 +407,17 @@ async function resolveSenderPhone(sock,m){
  return null;
 }
 function normalizeContact(raw, fallback, country, destinationCountry){
-  const dial    ={"السعودية":"966","سوريا":"963","الأردن":"962","العراق":"964","الإمارات":"971","لبنان":"961","عُمان":"968","الكويت":"965","قطر":"974","البحرين":"973","تركيا":"90","مصر":"20","اليمن":"967"};
+  const dial    ={"السعودية":"966","سوريا":"963","الأردن":"962","العراق":"964","الإمارات":"971","لبنان":"961","عُمان":"968","الكويت":"965","قطر":"974","البحرين":"973","تركيا":"90","مصر":"20","اليمن":"967","ليبيا":"218","السودان":"249","فلسطين":"970","المغرب":"212","الجزائر":"213","تونس":"216"};
   const cc=country?dial[country]:null;
   const format=(value            )=>{
     if(!value)return null;
-    let s=String(value).replace(/[\s()-]/g,"");
+    let s=normalize(value).replace(/[\s()-]/g,"");
     if(s.startsWith("00"))s="+"+s.slice(2);
-    if(s.startsWith("+"))return s;
+    if(s.startsWith("+"))return /^\+[1-9]\d{6,14}$/.test(s)?s:null;
     const digits=s.replace(/\D/g,"");
     // A domestic Egyptian mobile has 11 digits. On Egypt routes the loading
     // country's dial code is not evidence that the contact belongs there.
-    if (/^01[0125][0-9]{8}$/.test(digits) &&
-        (country==='مصر' || destinationCountry==='مصر')) return '+20'+digits.slice(1);
+    if (/^01[0125][0-9]{8}$/.test(digits)) return '+20'+digits.slice(1);
     if(cc){
       if(digits.startsWith(cc))return "+"+digits;
       if(digits.startsWith("0"))return "+"+cc+digits.replace(/^0+/,"");
@@ -703,7 +723,8 @@ function validateAIParse(text,data,fallbackContact){
   let at=n.indexOf(city),mentioned=false;
   while(at>=0){if(placeBoundary(n,at)&&(at+city.length===n.length||!/[\p{L}]/u.test(n[at+city.length]))){mentioned=true;break;}at=n.indexOf(city,at+city.length);}
   if(!mentioned)return null;
-  const known=cityCountry.get(city);if(known&&known!==country)return null;
+  const known=cityCountry.get(city);if(!known||known!==country)return null;
+  if(/(?:^|[^\p{L}])(?:طريق|ط|عبر|ترصيص|ترانزيت|عن طريق)\s+(?:ميناء\s+)?سفاج[اه](?=$|[^\p{L}])/u.test(n)&&/سفاج[اه]/u.test(city)&&!explicitRoute(text))return null;
   return {city:canonicalPlace(city),country};
  };
  const from=place(data.from_city,data.from_country),to=data.to_city==null?null:place(data.to_city,data.to_country);
