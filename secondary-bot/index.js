@@ -152,16 +152,32 @@ function canonicalPlace(city){if(auditedPlaceAliases.has(normalize(city)))return
 // Expand the contracted destination prefix only for geographical matching:
 // للباب -> لالباب, للشام -> لالشام. Keep the original advertisement intact.
 function geographyText(text){return normalize(text).replace(/(^|[^\p{L}])علتنف(?=$|[^\p{L}])/gu,'$1على التنف').replace(/(^|[^\p{L}])قامشلي(?=$|[^\p{L}])/gu,'$1القامشلي').replace(/(^|[^\p{L}])بلقامشلي(?=$|[^\p{L}])/gu,'$1بالقامشلي').replace(/(^|[^\p{L}])بل(?:يعرب|يعروب)(?:ية|يه)(?=$|[^\p{L}])/gu,'$1باليعربية').replace(/(^|[^\p{L}])لل(?=[\p{L}])/gu,'$1لال');}
+// Regional corridors first, GCC second, all other freight third.
 function freightPriority(text){
  const n=geographyText(text);
- if(/\b(?:syria|syrian|damascus|aleppo|homs|hama|tartus|latakia|idlib|qamishli)\b/iu.test(n))return 0;
- if(/(?:^|[^\p{L}])(?:ل|ب)?(?:سوريا|سورية|سوريه|سوري|السوريه|السورية|السوري)(?=$|[^\p{L}])/u.test(n))return 0;
- for(const [city,country] of cityCountry){
-  if(country!=='سوريا')continue;
-  let at=n.indexOf(city);
-  while(at>=0){if(placeBoundary(n,at)&&(at+city.length===n.length||!/[\p{L}]/u.test(n[at+city.length])))return 0;at=n.indexOf(city,at+city.length);}
+ const primary=new Set(['سوريا','لبنان','الأردن','العراق','تركيا']);
+ const gulf=new Set(['السعودية','الإمارات','الكويت','قطر','البحرين','عُمان']);
+ let rank=2;
+ const consider=country=>{if(primary.has(country))rank=0;else if(gulf.has(country))rank=Math.min(rank,1);};
+ const parsedRoute=route(text);
+ if(parsedRoute){
+  consider(parsedRoute.from_country||inferCountry(parsedRoute.from_city));
+  consider(parsedRoute.to_country||inferCountry(parsedRoute.to_city));
+  if(rank<2)return rank;
  }
- return 1;
+ if(/\b(?:syria|lebanon|jordan|iraq|turkey|turkiye|damascus|aleppo|homs|hama|tartus|latakia|idlib|qamishli|beirut|amman|baghdad|erbil|mersin)\b/iu.test(n))return 0;
+ if(/\b(?:saudi|uae|emirates|qatar|kuwait|bahrain|oman|riyadh|dubai|jeddah|doha|muscat)\b/iu.test(n))rank=1;
+ for(const [place,country] of [...countryAliases,...cityCountry]){
+  if(!primary.has(country)&&!gulf.has(country))continue;
+  let at=n.indexOf(place);
+  while(at>=0){if(placeBoundary(n,at)&&(at+place.length===n.length||!/[\p{L}]/u.test(n[at+place.length]))){consider(country);break;}at=n.indexOf(place,at+place.length);}
+  if(rank===0)return rank;
+ }
+ return rank;
+}
+function deliveryPriority(text,at,now=Date.now()){
+ const age=Math.max(0,now-Number(at||now));
+ return Math.max(0,freightPriority(text)-Math.floor(age/120000));
 }
 const cargoWords=["تبن","عصير","مواد أولية","مواد اولية","مواد أوليه","مواد اوليه","انترلوك","مياه","اكياس جامبو","حمضيات","برتقال","ليمون","بطاطة","قطن","أقطان","اقطان","خيوط","طحين","اسمنت","إسمنت","اكلنكر","كلنكر","ملح","بندورة","طماطم","مجمدات","بيض","حديد","خشب","سكر","رز","أرز","بطاطا","بطاطس","فواكه","خضار","خضرة","حنطة","قمح","نخالة","تمور","معدات","أدوات صحية","جبنة","جبنه","فروج","دجاج","كولا","أغنام","اغنام","حاويات","خزانات","زيت","زيوت","رخام","بلاط","ورق","كرتون","أعلاف","اعلاف"];
 function cleanPlace(s=""){return s.replace(/^(?:مطلوب|مطلوبه|نحتاج|تحميل|حموله|حمولة|سياره|سيارة|شاحنه|شاحنة|براد|ستاره|ستارة|سطحه|سطحة|قلاب|\d+)\s+/u,"").replace(/\s+(?:وزن|حموله|حمولة|تحميل|مطلوب|يوجد|متوفر|سلفه|سلفة|السعر|للتواصل|اتصال).*$/u,"").replace(/[،,.;:]+$/g,"").trim();}
@@ -432,7 +448,7 @@ async function resolveSenderPhone(sock,m){
  if(!senderIds.size||!String(key.remoteJid||'').endsWith('@g.us'))return null;
  let cached=senderGroupCache.get(key.remoteJid);
  if(!cached||Date.now()-cached.at>5*60*1000){
-  const pending=Promise.resolve().then(()=>sock.groupMetadata(key.remoteJid)).then(meta=>meta?.participants||[]).catch(()=>[]);
+  const pending=Promise.resolve().then(()=>sock.groupMetadata(key.remoteJid)).then(meta=>meta?.participants||[]).catch(()=>{senderGroupCache.delete(key.remoteJid);return [];});
   cached={at:Date.now(),participants:pending};senderGroupCache.set(key.remoteJid,cached);
   if(senderGroupCache.size>100)senderGroupCache.delete(senderGroupCache.keys().next().value);
  }
@@ -1171,7 +1187,7 @@ async function connect(authDir=dir,candidate=false){
        const previousRetry=deliveryStore.data.retries[retryKey];
        await deliveryStore.put('retries',retryKey,{message:{key:m.key,messageTimestamp:Number(m.messageTimestamp||Date.now()/1000),message:{conversation:originalText}},attempts:(previousRetry?.attempts||0)+1,next:Date.now()+Math.min(900000,30000*2**Math.min(previousRetry?.attempts||0,5))});
        const sender=fromChannel?'':m.key.fromMe?(sock.user?.id||m.key.participantAlt||m.key.participant||''):(m.key.participantAlt||m.key.participant||'');
-       const senderPhone=fromChannel?null:contactFromJid(sender)||((isFreightCandidate(originalText)||hasAvailableVehicle(originalText)||parse(originalText).kind==='load')?await resolveSenderPhone(sock,m):null);
+       const senderPhone=fromChannel?null:contactFromJid(sender)||((isFreightCandidate(originalText)||hasAvailableVehicle(originalText)||parse(originalText).kind!=='unknown')?await resolveSenderPhone(sock,m):null);
        const parts=freightParts(originalText,senderPhone);
        for(let partIndex=0;partIndex<parts.length;partIndex++){
        const text=parts[partIndex];
@@ -1184,15 +1200,12 @@ async function connect(authDir=dir,candidate=false){
        let finalParsed=preliminary;
        if(!finalParsed.publishable&&isFreightCandidate(text)&&(phone(text)||senderPhone||contactFromJid(sender))){
          let deferred=null;
-         // A fresh Gulf message must not consume the next AI slot while Syrian
-         // freight is already waiting for its retry timer after a quota limit.
-         const syrianWaiting=freightPriority(text)>0&&Date.now()-Number(m.messageTimestamp||Date.now()/1000)*1000<60000&&Object.entries(deliveryStore.data.retries).some(([key,job])=>key!==retryKey&&job.aiDeferred&&Date.now()-Number(job.message.messageTimestamp)*1000<FREIGHT_RETENTION_MS&&freightPriority(getText(job.message.message))===0);
-         if(syrianWaiting)deferred={reason:'syria_priority',retryAfterMs:30000};
-         const ai=deferred?null:await extractFreightAd(text,{onDeferred:reason=>{deferred=reason;}});
+         // Queue priority already schedules regional freight; never block an AI slot solely by country.
+         const ai=await extractFreightAd(text,{onDeferred:reason=>{deferred=reason;}});
          if(deferred){
            completed=false;messageCompleted=false;
-           await deliveryStore.put('retries',retryKey,{...deliveryStore.data.retries[retryKey],aiDeferred:true,next:Date.now()+Math.max(30000,deferred.retryAfterMs)});
-           console.log('AI freight deferred',JSON.stringify({id:messageId,priority:freightPriority(text)===0?'syria':'other',reason:deferred.reason}));
+           await deliveryStore.put('retries',retryKey,{...deliveryStore.data.retries[retryKey],aiDeferred:true,next:Date.now()+Math.max(30000,deferred.retryAfterMs)+Math.floor(Math.random()*5000)});
+           console.log('AI freight deferred',JSON.stringify({id:messageId,priority:['regional','gcc','other'][freightPriority(text)],reason:deferred.reason}));
            continue;
          }
          const recovered=validateAIParse(text,ai,senderPhone||contactFromJid(sender));
@@ -1261,13 +1274,13 @@ async function connect(authDir=dir,candidate=false){
  const retryPending=async()=>{
   try{
    if(activeSocket===sock&&status==='connected'){
-    const due=Object.entries(deliveryStore.data.retries).filter(([,job])=>job.next<=Date.now()).sort(([,a],[,b])=>Number(a.next)-Number(b.next)||freightPriority(getText(a.message.message))-freightPriority(getText(b.message.message))).slice(0,20);
+    const due=Object.entries(deliveryStore.data.retries).filter(([,job])=>job.next<=Date.now()).sort(([,a],[,b])=>deliveryPriority(getText(a.message.message),Number(a.message.messageTimestamp)*1000)-deliveryPriority(getText(b.message.message),Number(b.message.messageTimestamp)*1000)||Number(a.next)-Number(b.next)).slice(0,20);
     for(const [key,job] of due){
      if(Date.now()-Number(job.message.messageTimestamp)*1000>=FREIGHT_RETENTION_MS){await deliveryStore.remove('retries',key);console.warn('Ingest retry expired',key);continue;}
      await enqueueMessages({type:'notify',messages:[job.message]});
      lastDeliveryTick=Date.now();
     }
-    for(const [adId,job] of Object.entries(deliveryStore.data.outbox).filter(([,j])=>['pending','receipt'].includes(j.status)&&j.next<=Date.now()).sort(([,a],[,b])=>freightPriority(a.text)-freightPriority(b.text)).slice(0,20)){
+    for(const [adId,job] of Object.entries(deliveryStore.data.outbox).filter(([,j])=>['pending','receipt'].includes(j.status)&&j.next<=Date.now()).sort(([,a],[,b])=>deliveryPriority(a.text,a.at)-deliveryPriority(b.text,b.at)||Number(a.next)-Number(b.next)).slice(0,20)){
      if(!isRecent(job.at)){await deliveryStore.remove('outbox',adId);continue;}
      try{const sent=await sendNumberedChannelAd(sock,String(resolvedChannelJid||process.env.TARGET_CHANNEL_JID||job.channel||''),job.parsed,job.text,adId,job.sourceId);if(sent?.key?.id)publishedChannel++;}
      catch(error){const current=deliveryStore.data.outbox[adId];if(!current||!isRecent(current.at))continue;await deliveryStore.put('outbox',adId,{...current,next:Date.now()+60000});console.warn('Channel delivery pending',JSON.stringify({adId,status:current.status,error:String(error).slice(0,160)}));}
@@ -1345,7 +1358,7 @@ http.createServer(async(req,res)=>{
   const healthy=status==='connected' ? Date.now()-lastDeliveryTick<5*60*1000 : pairing;
   res.writeHead(healthy?200:503,{'Cache-Control':'no-store'});res.end();return;
  }
- if(u.pathname==='/health'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify({revision:'offline-batch-drain-20261020',connectionRecovery,offlineSync,freightPriority:'syria_first',groupRelay:groupRelay.snapshot(),delivery:deliveryStore.stats(),channelReader:channelReaderStatus,receivedChannelMessages,channelBrand,messageDiagnostics,ai:getAIStatus(),replacementStatus,ingestConnectionStatus,learnedPlaces,placeLearningStatus,knownPlaces:cityCountry.size,manualPublication,excludedGroups:EXCLUDED_GROUPS.size,monitoredGroupCount,status,privateMessaging:false,receivedGroupMessages,publishedLoads,publishedTrucks,publishedChannel,channelResolved:!!resolvedChannelJid,groupCount,lastReceivedAt}));return;}
+ if(u.pathname==='/health'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify({revision:'offline-batch-drain-20261020',connectionRecovery,offlineSync,freightPriority:'regional_first_gcc_second_fair',groupRelay:groupRelay.snapshot(),delivery:deliveryStore.stats(),channelReader:channelReaderStatus,receivedChannelMessages,channelBrand,messageDiagnostics,ai:getAIStatus(),replacementStatus,ingestConnectionStatus,learnedPlaces,placeLearningStatus,knownPlaces:cityCountry.size,manualPublication,excludedGroups:EXCLUDED_GROUPS.size,monitoredGroupCount,status,privateMessaging:false,receivedGroupMessages,publishedLoads,publishedTrucks,publishedChannel,channelResolved:!!resolvedChannelJid,groupCount,lastReceivedAt}));return;}
  const token=process.env.PAIRING_TOKEN;
  if(!token||u.searchParams.get('token')!==token){res.writeHead(403);res.end('Forbidden');return;}
  res.setHeader('Cache-Control','no-store');
