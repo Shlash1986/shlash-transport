@@ -112,7 +112,7 @@ add("سوريا",["باب لهوى","باب لهوا","باب لهوي","باب 
 trailers.unshift([/(?:^|[^\p{L}])ستار(?=$|[^\p{L}])/u,"ستارة"],[/(?:ستارتين)/u,"ستارة"],[/(?:سطحتين)/u,"سطحة"]);
 trailers.unshift([/(?:^|[^\p{L}])تك(?=$|[^\p{L}])/u,"تك"],[/(?:^|[^\p{L}])انتر(?=$|[^\p{L}])/u,"انتر"]);
 // Verified spellings from rejected dispatch messages.
-add("سوريا",["سرمده","الدانا","دانا"]);
+add("سوريا",["سرمده","سرمداه","سرمدا ه","الدانا","دانا"]);
 add("السعودية",["ميناء ينبع التجاري","ميناء نيوم","ملهم","الدوادمي","الدوادمى"]);
 add("مصر",["نويبع","القطامية","القطاميه","الإسكندرية","اسكندريه","مطار القاهرة","مطار القاهره","مطار القاهره قرية البضائع"]);
 
@@ -148,7 +148,7 @@ function placeBoundary(text,index){
  if(index===0||!/[\p{L}]/u.test(text[index-1]))return true;
  return /(?:^|[^\p{L}])(?:ب|ل|ع)$/u.test(text.slice(0,index));
 }
-function canonicalPlace(city){if(auditedPlaceAliases.has(normalize(city)))return auditedPlaceAliases.get(normalize(city));if(city==='القصيم بريدة'||city==='القصيم بريده')return 'بريدة';if(city==='باب الهواء'||city==='معبر باب الهواء')return 'باب الهوى';return ({'جده ساحه بالخمره':'جدة الخمرة','جدة ساحة بالخمرة':'جدة الخمرة','جده الخمره':'جدة الخمرة','المزاحميه':'المزاحمية','باب سلامة':'باب السلامة','باب سلامه':'باب السلامة','باب السلامه':'باب السلامة','الدوادمي':'الدوادمي','الدوادمى':'الدوادمي','سرمده':'سرمدا','دانا':'الدانا','حسيا':'حسياء','عزاز':'أعزاز','اعزاز':'أعزاز','موصل':'الموصل','حايل':'حائل','حما':'حماة','حماه':'حماة','لاذقيه':'اللاذقية','لاذقية':'اللاذقية','سليمانيه':'السليمانية','سليمانية':'السليمانية','ميناء العقبه جديد':'ميناء العقبة الجديد','ميناء العقبه':'ميناء العقبة','اللاذقيه':'اللاذقية','باب لهوى':'باب الهوى','باب لهوا':'باب الهوى','باب لهوي':'باب الهوى','باب الهوا':'باب الهوى','باب الهوي':'باب الهوى','باب الهوه':'باب الهوى','اليعروبيه':'اليعربية','اليعربيه':'اليعربية','يعربية':'اليعربية','يعربيه':'اليعربية','يعروبية':'اليعربية','يعروبيه':'اليعربية','بصرة':'البصرة','بصره':'البصرة','البصره':'البصرة','اليعروبية':'اليعربية','نصبيض':'نصيب','قحطانيه':'القحطانية','قحطانية':'القحطانية','الشام':'دمشق','شام':'دمشق','جده':'جدة','حفرالباطن':'حفر الباطن','مكه':'مكة','المدينه':'المدينة','الاحساء':'الأحساء','ابها':'أبها'})[city]||city;}
+function canonicalPlace(city){if(auditedPlaceAliases.has(normalize(city)))return auditedPlaceAliases.get(normalize(city));if(city==='القصيم بريدة'||city==='القصيم بريده')return 'بريدة';if(city==='باب الهواء'||city==='معبر باب الهواء')return 'باب الهوى';return ({'جده ساحه بالخمره':'جدة الخمرة','جدة ساحة بالخمرة':'جدة الخمرة','جده الخمره':'جدة الخمرة','المزاحميه':'المزاحمية','باب سلامة':'باب السلامة','باب سلامه':'باب السلامة','باب السلامه':'باب السلامة','الدوادمي':'الدوادمي','الدوادمى':'الدوادمي','سرمده':'سرمدا','سرمداه':'سرمدا','سرمدا ه':'سرمدا','دانا':'الدانا','حسيا':'حسياء','عزاز':'أعزاز','اعزاز':'أعزاز','موصل':'الموصل','حايل':'حائل','حما':'حماة','حماه':'حماة','لاذقيه':'اللاذقية','لاذقية':'اللاذقية','سليمانيه':'السليمانية','سليمانية':'السليمانية','ميناء العقبه جديد':'ميناء العقبة الجديد','ميناء العقبه':'ميناء العقبة','اللاذقيه':'اللاذقية','باب لهوى':'باب الهوى','باب لهوا':'باب الهوى','باب لهوي':'باب الهوى','باب الهوا':'باب الهوى','باب الهوي':'باب الهوى','باب الهوه':'باب الهوى','اليعروبيه':'اليعربية','اليعربيه':'اليعربية','يعربية':'اليعربية','يعربيه':'اليعربية','يعروبية':'اليعربية','يعروبيه':'اليعربية','بصرة':'البصرة','بصره':'البصرة','البصره':'البصرة','اليعروبية':'اليعربية','نصبيض':'نصيب','قحطانيه':'القحطانية','قحطانية':'القحطانية','الشام':'دمشق','شام':'دمشق','جده':'جدة','حفرالباطن':'حفر الباطن','مكه':'مكة','المدينه':'المدينة','الاحساء':'الأحساء','ابها':'أبها'})[city]||city;}
 // Expand the contracted destination prefix only for geographical matching:
 // للباب -> لالباب, للشام -> لالشام. Keep the original advertisement intact.
 function geographyText(text){return normalize(text).replace(/(^|[^\p{L}])علتنف(?=$|[^\p{L}])/gu,'$1على التنف').replace(/(^|[^\p{L}])قامشلي(?=$|[^\p{L}])/gu,'$1القامشلي').replace(/(^|[^\p{L}])بلقامشلي(?=$|[^\p{L}])/gu,'$1بالقامشلي').replace(/(^|[^\p{L}])بل(?:يعرب|يعروب)(?:ية|يه)(?=$|[^\p{L}])/gu,'$1باليعربية').replace(/(^|[^\p{L}])لل(?=[\p{L}])/gu,'$1لال');}
@@ -572,7 +572,7 @@ function trainedFreightRoute(raw       ,available        ){
  if(!places.length)return null;
  const first=places[0],second=places.find(x=>x.i>first.i+first.len);
  if(available&&places.length>2){
-  let tail=n.slice(first.i+first.len).split(/\+?\d/u)[0].trim();
+  let tail=n.slice(first.i+first.len).split(/\+?\d/u)[0].trim().replace(/\s+(?:يخبرني|يخبرنا|يخبر|يحكيني|يحكي معنا|يتواصل معي|يتواصل معانا|يتوصل معي|الله يرزق الجميع)(?:\s.*)?$/u,'').trim();
   tail=tail.replace(/^(?:اذا\s+)?(?:حدا|حد|يلي|الي|اللي)\s+(?:عندو|عنده)\s+(?:شي|حمل|حموله|حمولة)\s*/u,'');
   if(/^(?:الى|الي|على|علي|ل)/u.test(tail)){
    tail=tail.replace(/^(?:الى|الي|على|علي|ل)\s*/u,'');
@@ -670,7 +670,8 @@ function parse(rawText       ,fallbackContact            =null){
   const availabilityHint=locatedLoadSearch||hasAvailableVehicle(freightText)||(/(?:^|[^\p{L}])العندو\s+شي\s+من\s+/u.test(n)&&Boolean(dispatchRoute(freightText)));
   const vehicleRequest=/(?:مطلوب(?:ه|ة|ين)?|يلزم(?:نا|ني)?|لازم(?:نا|ني)|نحتاج|بدنا|بدي|نبي)\s*(?:عدد\s*)?(?:(?:\d+|تلت|ثلاثة?|تلاتة?|اربعة?|خمسة?)\s*)?(?:براد|سطح|ستار|ستاير|ستائر|شاحن|سيار|تريل|قلاب|قاطر|مقطور|لوبد|صيني(?:ة|ه)|صواني)/u.test(n);
   const truckAvailable=!vehicleRequest&&availabilityHint;
-  const rt=(truckAvailable?colloquialAvailabilityArea(freightText)||availableAreaRoute(freightText):null)||route(freightText)||(truckAvailable?trainedFreightRoute(freightText,true):null);
+  const preferredAvailable=truckAvailable?trainedFreightRoute(freightText,true):null;
+  const rt=(truckAvailable?colloquialAvailabilityArea(freightText)||availableAreaRoute(freightText)||(preferredAvailable?.to_city?.includes(' / ')?preferredAvailable:null):null)||route(freightText)||preferredAvailable;
   const destinationCountry=truckAvailable&&availableDestinationCountry(freightText);
   if(rt&&destinationCountry&&(!rt.to_city||rt.to_city==='غير محدد')){rt.to_city=null;rt.to_country=destinationCountry;}
   if(rt?.from_city==='حما')rt.from_city='حماة';
