@@ -266,17 +266,17 @@ function availableDestinationCountry(text){
 }
 // Keep a same-origin destination list in one ad, preserving the total truck count.
 function multiDestinationRoute(text){
- const lines=String(text||'').split(/[\r\n]+/u).map(normalize).filter(Boolean);
+ const lines=String(text||'').replace(/\r?\n\s*(?=(?:دكمة|دكمه|فرط)?\s*(?:الى|إلى|الي|على)\s*(?:$|\r?\n))/gmu,' ').split(/[\r\n]+/u).map(normalize).filter(Boolean);
  let from=null, destinations=[], collecting=false;
  for(const line of lines){
   const m=line.match(/(?:^|\s)(?:و)?من\s+(.+?)\s+(?:الى|الي|على|علي)\s*[:：]?\s*(.*)$/u);
   if(m){
-   const origin=explicitEndpoint(m[1]);
+   const origin=explicitEndpoint(m[1])||explicitEndpoint(m[1].replace(/^صوامع\s+/u,'').replace(/\s+(?:دكمة|دكمه|فرط)$/u,'').trim());
    if(!origin||from&&(origin.city!==from.city||origin.country!==from.country))return null;
    from=origin;collecting=true;
    if(m[2]){const to=explicitEndpoint(m[2]);if(!to)return null;destinations.push(to);}
   }else if(collecting){
-   const to=explicitEndpoint(line);
+   const to=explicitEndpoint(line.replace(/\s+(?:\$\s*\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s*(?:\$|دولار|دولارات|usd))$/iu,'').trim());
    if(to)destinations.push(to);
    else if(/^(?:الوزن|وزن|التواصل|للتواصل|التحميل|الحموله|الحمولة|\+?\d)/u.test(line))collecting=false;
    else return null;
