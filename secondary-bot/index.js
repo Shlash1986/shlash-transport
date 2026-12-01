@@ -497,7 +497,13 @@ function trailer(text       ){
   }
   return labels.length?labels.join(" أو "):null;
 }
-function weight(text){const m=normalize(text).match(/(?:وزن\s*)?(\d+(?:[.,]\d+)?)\s*\/?\s*(?:طن|طون|تون)(?=$|[^\p{L}])/u);return m?Number(m[1].replace(",",".")):null;}
+function alternateWeights(text){
+ const n=normalize(text);
+ const m=n.match(/(?:^|[^\p{L}])وزن\s+(?:حمل\s+)?((?:\d{1,3}\s+){1,6}\d{1,3})\s*(?:طن|طون|تون)(?=$|[^\p{L}])/u);
+ const a=n.match(/(?:^|[^\p{L}])وزن\s+(\d{1,3})\s*(?:طن|طون|تون)\s+(\d{1,3})(?=$|\s+(?:الي|اللي|يلي|او|جاهز|يتواصل|يتوصل))/u);
+ return m?[...new Set(m[1].trim().split(/\s+/).map(Number))]:a?[...new Set([Number(a[1]),Number(a[2])])]:[];
+}
+function weight(text){if(alternateWeights(text).length>1)return null;const m=normalize(text).match(/(?:وزن\s*)?(\d+(?:[.,]\d+)?)\s*\/?\s*(?:طن|طون|تون)(?=$|[^\p{L}])/u);return m?Number(m[1].replace(",",".")):null;}
 function count(text       ){
   const n=normalize(text);
   const shortCount=n.match(/(?:مطلوب|بدي|بدنا|نحتاج)\s*(\d{1,3})\s*سيار(?=$|[^\p{L}])/u);if(shortCount)return Math.max(1,Math.min(100,Number(shortCount[1])));
@@ -624,7 +630,8 @@ function parse(rawText       ,fallbackContact            =null){
   const text=String(rawText||"").trim();
   const freightText=primaryFreightText(englishLabeledFreight(text));
   const n=normalize(freightText);
-  const availabilityHint=hasAvailableVehicle(freightText)||(/(?:^|[^\p{L}])العندو\s+شي\s+من\s+/u.test(n)&&Boolean(dispatchRoute(freightText)));
+  const locatedLoadSearch=/(?:^|[^\p{L}])(?:متوجد|متواجد|موجود)\s+(?:ب|في\s+)[\p{L} ]+?\s+(?:شباب\s+)?(?:العندو|اللي عندو|يلي عندو)\s+شي(?=$|[^\p{L}])/u.test(n)&&Boolean(trainedFreightRoute(freightText,true));
+  const availabilityHint=locatedLoadSearch||hasAvailableVehicle(freightText)||(/(?:^|[^\p{L}])العندو\s+شي\s+من\s+/u.test(n)&&Boolean(dispatchRoute(freightText)));
   const vehicleRequest=/(?:مطلوب(?:ه|ة|ين)?|يلزم(?:نا|ني)?|لازم(?:نا|ني)|نحتاج|بدنا|بدي|نبي)\s*(?:عدد\s*)?(?:(?:\d+|تلت|ثلاثة?|تلاتة?|اربعة?|خمسة?)\s*)?(?:براد|سطح|ستار|ستاير|ستائر|شاحن|سيار|تريل|قلاب|قاطر|مقطور|لوبد)/u.test(n);
   const truckAvailable=!vehicleRequest&&availabilityHint;
   const rt=(truckAvailable?colloquialAvailabilityArea(freightText)||availableAreaRoute(freightText):null)||route(freightText)||(truckAvailable?trainedFreightRoute(freightText,true):null);
@@ -658,7 +665,7 @@ function parse(rawText       ,fallbackContact            =null){
   const explicitCargoAd=Boolean(explicitRoute(freightText)&&/(?:حمولة|حموله)\s+(?:خفيفة|خفيفه|جاهزة|جاهزه)/u.test(n));
   if(explicitCargoAd&&ph)confidence=Math.max(confidence,0.9);
   const enoughFreightSignal=Boolean(tr||hasVehicle||availabilityHint||(/(?:^|[^\p{L}])تحميل\s+من\s+مستودع\s+/u.test(n)&&Boolean(rt))||cg!=="حمولة غير محددة"||explicitCargoAd);
-  const saleAd=/(?:للبيع|للايجار|للإيجار|مطلوب\s*شراء)/u.test(n);
+  const saleAd=/(?:للبيع|للايجار|للإيجار|بالايجار|بالإيجار|مطلوب\s*شراء)/u.test(n);
   const publishable=Boolean(!saleAd&&enoughFreightSignal&&(truckAvailable||wanted)&&rt&&fc&&(toc||truckAvailable)&&ph&&(truckAvailable?confidence>=0.7:confidence>=0.86));
   return {kind:truckAvailable?"truck_available":wanted?"load":"unknown",publishable,confidence,reason:publishable?null:truckAvailable?"truck_availability_incomplete":!wanted?"not_a_freight_request":!rt?"route_missing":!fc||!toc?"country_inference_missing":!ph?"contact_number_missing":!enoughFreightSignal?"freight_details_missing":"confidence_below_threshold",load:rt?{transport_scope:!toc||fc===toc?"local":"international",load_mode:"FTL",from_country:fc,from_city:rt.from_city,to_country:toc,to_city:rt.to_city==="غير محدد"?null:rt.to_city,cargo_type:cg,weight_tons:wt,required_trailer_type:tr||"غير محدد",trucks_required:tc,contact_phone:ph,contact_whatsapp:ph,posted_on_behalf:true,notes:text.slice(0,1200),status:"open",load_kind:"cargo",ad_duration_days:1,contact_visibility:"registered"}:null};
 }
@@ -702,7 +709,7 @@ function formatChannelAd(parsed,rawText='',publication=null,adId=''){
  if(to)lines.push('🏁 إلى: '+to);
  if(isTruck&&vehicle)lines.push('🚛 النوع: '+vehicle);
  if(known(l.cargo_type))lines.push('📦 الحمولة: '+l.cargo_type);
- if(l.weight_tons>0)lines.push('⚖️ الوزن: '+l.weight_tons+' طن');
+ const weights=alternateWeights(rawText);if(weights.length>1)lines.push('⚖️ الأوزان المذكورة: '+weights.join(' / ')+' طن');else if(l.weight_tons>0)lines.push('⚖️ الوزن: '+l.weight_tons+' طن');
  if(l.trucks_required>1)lines.push('🔢 عدد الشاحنات: '+l.trucks_required);
  lines.push('','📲 للتفاصيل ورقم التواصل، ادخل إلى منصة شاحنات الشرق:','https://easttrucks.com/','','🌐 تصفح الحمولات والشاحنات مجاناً.');
  return lines.join('\n');
