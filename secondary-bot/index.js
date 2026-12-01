@@ -25,13 +25,14 @@ add("تركيا",["مرسين","غازي عنتاب","عنتاب","إسطنبو�
 add("سوريا",["حسيا","حسياء","سلوك"]);
 add("السعودية",["ميناء جدة","المزاحمية","المزاحميه","جدة الخمرة","جده الخمره","جده ساحه بالخمره","جدة ساحة بالخمرة"]);
 const trailers                   = [
+  [/(?:^|[^\p{L}])ناقلات(?=$|[^\p{L}])/u,"ناقلة"],
   [/(?:سلطحة|سلطحه)/u,"سطحة"],
   [/(?:قاطر\s+(?:و\s*)?مقطور(?=$|[^\p{L}])|قاطره\s*(?:و)?مقطوره|قاطرة\s*(?:و)?مقطورة|قاطره\s+مقطوره|قاطرة\s+مقطورة)/u,"قاطرة مقطورة"],
   [/(?:راس\s*و?دنب|رأس\s*و?ذنب|راس\s*وذنب|رأس\s*وذنب)/u,"رأس وذنب"],
   [/(?:اورفليه|أورفليه|اورفليه|أورفلية|اورفلية|اوفليه|أوفليه|اورفلي|أورفلي)/u,"أورفليه"],
   [/(?:براد|برادات|ثلاجه|ثلاجة|reefer)/iu,"براد"],
   [/(?:بوكس\s*مبرد)/u,"بوكس مبرد"],
-  [/(?:ستارات|ستاره|ستارة|ستايرر|ستاير|ستائر|اورفلية\s*ستارة)/u,"ستارة"],
+  [/(?:ستارت|ستارات|ستاره|ستارة|ستايرر|ستاير|ستائر|اورفلية\s*ستارة)/u,"ستارة"],
   [/(?:سطحه|سطحة|سطحا|سطحات|سطحيه|سطحية|flatbed)/iu,"سطحة"],
   [/(?:كشف\s*جنب)/u,"كشف جنب"],
   [/(?:جوانب\s*الماني|جوانب\s*ألماني)/u,"جوانب ألماني"],
@@ -101,7 +102,7 @@ add("اليمن",["الوديعة اليمن","شحن اليمن","صرفيت","
 
 add("سوريا",["باب الهوا","باب الهوى","باب الهواء","معبر باب الهواء","نصيب","نصبيض"]);
 add("سوريا",["حما"]);
-add("سوريا",["لاذقيه","اللاذقيه"]);
+add("سوريا",["لاذقيه","اللاذقيه","لاذقية"]); add("العراق",["سليمانيه","سليمانية"]); add("الأردن",["ميناء العقبه جديد","ميناء العقبة الجديد","ميناء العقبه","ميناء العقبة"]); add("لبنان",["عنجر"]);
 add("السعودية",["العلا"]);
 // Places in rejected freight ads; compound origins retain the specific loading village.
 add("سوريا",["عزاز","العشارة","معرة مصرين","معره مصرين","شمارين","أعزاز شمارين","اعزاز شمارين"]);
@@ -147,7 +148,7 @@ function placeBoundary(text,index){
  if(index===0||!/[\p{L}]/u.test(text[index-1]))return true;
  return /(?:^|[^\p{L}])(?:ب|ل|ع)$/u.test(text.slice(0,index));
 }
-function canonicalPlace(city){if(auditedPlaceAliases.has(normalize(city)))return auditedPlaceAliases.get(normalize(city));if(city==='القصيم بريدة'||city==='القصيم بريده')return 'بريدة';if(city==='باب الهواء'||city==='معبر باب الهواء')return 'باب الهوى';return ({'جده ساحه بالخمره':'جدة الخمرة','جدة ساحة بالخمرة':'جدة الخمرة','جده الخمره':'جدة الخمرة','المزاحميه':'المزاحمية','باب سلامة':'باب السلامة','باب سلامه':'باب السلامة','باب السلامه':'باب السلامة','الدوادمي':'الدوادمي','الدوادمى':'الدوادمي','سرمده':'سرمدا','دانا':'الدانا','حسيا':'حسياء','عزاز':'أعزاز','اعزاز':'أعزاز','موصل':'الموصل','حايل':'حائل','حما':'حماة','حماه':'حماة','لاذقيه':'اللاذقية','اللاذقيه':'اللاذقية','باب لهوى':'باب الهوى','باب لهوا':'باب الهوى','باب لهوي':'باب الهوى','باب الهوا':'باب الهوى','باب الهوي':'باب الهوى','باب الهوه':'باب الهوى','اليعروبيه':'اليعربية','اليعربيه':'اليعربية','اليعروبية':'اليعربية','نصبيض':'نصيب','قحطانيه':'القحطانية','قحطانية':'القحطانية','الشام':'دمشق','شام':'دمشق','جده':'جدة','حفرالباطن':'حفر الباطن','مكه':'مكة','المدينه':'المدينة','الاحساء':'الأحساء','ابها':'أبها'})[city]||city;}
+function canonicalPlace(city){if(auditedPlaceAliases.has(normalize(city)))return auditedPlaceAliases.get(normalize(city));if(city==='القصيم بريدة'||city==='القصيم بريده')return 'بريدة';if(city==='باب الهواء'||city==='معبر باب الهواء')return 'باب الهوى';return ({'جده ساحه بالخمره':'جدة الخمرة','جدة ساحة بالخمرة':'جدة الخمرة','جده الخمره':'جدة الخمرة','المزاحميه':'المزاحمية','باب سلامة':'باب السلامة','باب سلامه':'باب السلامة','باب السلامه':'باب السلامة','الدوادمي':'الدوادمي','الدوادمى':'الدوادمي','سرمده':'سرمدا','دانا':'الدانا','حسيا':'حسياء','عزاز':'أعزاز','اعزاز':'أعزاز','موصل':'الموصل','حايل':'حائل','حما':'حماة','حماه':'حماة','لاذقيه':'اللاذقية','لاذقية':'اللاذقية','سليمانيه':'السليمانية','سليمانية':'السليمانية','ميناء العقبه جديد':'ميناء العقبة الجديد','ميناء العقبه':'ميناء العقبة','اللاذقيه':'اللاذقية','باب لهوى':'باب الهوى','باب لهوا':'باب الهوى','باب لهوي':'باب الهوى','باب الهوا':'باب الهوى','باب الهوي':'باب الهوى','باب الهوه':'باب الهوى','اليعروبيه':'اليعربية','اليعربيه':'اليعربية','اليعروبية':'اليعربية','نصبيض':'نصيب','قحطانيه':'القحطانية','قحطانية':'القحطانية','الشام':'دمشق','شام':'دمشق','جده':'جدة','حفرالباطن':'حفر الباطن','مكه':'مكة','المدينه':'المدينة','الاحساء':'الأحساء','ابها':'أبها'})[city]||city;}
 // Expand the contracted destination prefix only for geographical matching:
 // للباب -> لالباب, للشام -> لالشام. Keep the original advertisement intact.
 function geographyText(text){return normalize(text).replace(/(^|[^\p{L}])علتنف(?=$|[^\p{L}])/gu,'$1على التنف').replace(/(^|[^\p{L}])قامشلي(?=$|[^\p{L}])/gu,'$1القامشلي').replace(/(^|[^\p{L}])بلقامشلي(?=$|[^\p{L}])/gu,'$1بالقامشلي').replace(/(^|[^\p{L}])بل(?:يعرب|يعروب)(?:ية|يه)(?=$|[^\p{L}])/gu,'$1باليعربية').replace(/(^|[^\p{L}])لل(?=[\p{L}])/gu,'$1لال');}
@@ -162,7 +163,7 @@ function freightPriority(text){
  }
  return 1;
 }
-const cargoWords=["تبن","مواد أولية","مواد اولية","مواد أوليه","مواد اوليه","انترلوك","مياه","اكياس جامبو","حمضيات","برتقال","ليمون","بطاطة","قطن","أقطان","اقطان","خيوط","طحين","اسمنت","إسمنت","اكلنكر","كلنكر","ملح","بندورة","طماطم","مجمدات","بيض","حديد","خشب","سكر","رز","أرز","بطاطا","بطاطس","فواكه","خضار","خضرة","حنطة","قمح","نخالة","تمور","معدات","أدوات صحية","جبنة","جبنه","فروج","دجاج","كولا","أغنام","اغنام","حاويات","خزانات","زيت","زيوت","رخام","بلاط","ورق","كرتون","أعلاف","اعلاف"];
+const cargoWords=["تبن","عصير","مواد أولية","مواد اولية","مواد أوليه","مواد اوليه","انترلوك","مياه","اكياس جامبو","حمضيات","برتقال","ليمون","بطاطة","قطن","أقطان","اقطان","خيوط","طحين","اسمنت","إسمنت","اكلنكر","كلنكر","ملح","بندورة","طماطم","مجمدات","بيض","حديد","خشب","سكر","رز","أرز","بطاطا","بطاطس","فواكه","خضار","خضرة","حنطة","قمح","نخالة","تمور","معدات","أدوات صحية","جبنة","جبنه","فروج","دجاج","كولا","أغنام","اغنام","حاويات","خزانات","زيت","زيوت","رخام","بلاط","ورق","كرتون","أعلاف","اعلاف"];
 function cleanPlace(s=""){return s.replace(/^(?:مطلوب|مطلوبه|نحتاج|تحميل|حموله|حمولة|سياره|سيارة|شاحنه|شاحنة|براد|ستاره|ستارة|سطحه|سطحة|قلاب|\d+)\s+/u,"").replace(/\s+(?:وزن|حموله|حمولة|تحميل|مطلوب|يوجد|متوفر|سلفه|سلفة|السعر|للتواصل|اتصال).*$/u,"").replace(/[،,.;:]+$/g,"").trim();}
 function editDistance(a       ,b       ){
   const m=a.length,n=b.length;
@@ -198,7 +199,7 @@ function colloquialCottonRoute(text       ){
 }
 const countryAliases=new Map([
  ['السعودية','السعودية'],['السعوديه','السعودية'],['المملكة العربية السعودية','السعودية'],
- ['قطر','قطر'],['الاردن','الأردن'],['سوريا','سوريا'],['العراق','العراق'],
+ ['قطر','قطر'],['الاردن','الأردن'],['سوريا','سوريا'],['سورية','سوريا'],['سوريه','سوريا'],['العراق','العراق'],
  ['الامارات','الإمارات'],['الامارات العربية المتحدة','الإمارات'],['لبنان','لبنان'],['البنان','لبنان'],
  ['سلطنة عمان','عُمان'],['الكويت','الكويت'],['البحرين','البحرين'],
  ['تركيا','تركيا'],['مصر','مصر'],['اليمن','اليمن'],['ليبيا','ليبيا'],['السودان','السودان'],['فلسطين','فلسطين'],['المغرب','المغرب'],['الجزائر','الجزائر'],['تونس','تونس']
@@ -230,7 +231,7 @@ function explicitRoute(text){
   if(!match)continue;
   const origin=match[1].replace(/^(?:الساحة|الساحه)\s+في\s+/u,'').replace(/\s+ساحة$/u,'');
   const from=explicitEndpoint(origin);
-  const destination=match[2].split(/\s+(?:الحمولة|الحموله|حمولة|حموله|وزن|الوزن|للتواصل|رقم|هاتف|تحميل|ذهاب|طريق|عبر|ترانزيت|ساحة|ساحه|الجاهز|جاهز|يتواصل|يتوصل)(?=\s|:|$)|[،,;]|\s+(?=[+\d])/u)[0].trim();
+  const destination=match[2].split(/\s+(?:الحمولة|الحموله|حمولة|حموله|وزن|الوزن|للتواصل|رقم|هاتف|تحميل|ذهاب|طريق|عبر|ترانزيت|ساحة|ساحه|الجاهز|جاهز|يتواصل|يتوصل|ملاحظه|ملاحظة|مخازن|مخزن|تخريج|تواصل|المازوت)(?=\s|:|$)|[،,;]|\s+(?=[+\d])/u)[0].trim();
   const to=explicitEndpoint(destination);
   if(from&&to)routes.push({from_city:from.city,from_country:from.country,to_city:to.city,to_country:to.country});
  }
@@ -339,6 +340,37 @@ function loadingTransitRoute(text){
  if(canonicalPlace(from[0].city)===canonicalPlace(to[0].city))return null;
  return {from_city:canonicalPlace(from[0].city),from_country:from[0].country,to_city:canonicalPlace(to[0].city),to_country:to[0].country};
 }
+// Strict dispatch route grammar: use known locations only, preserve all original notes.
+function dispatchRoute(raw){
+ const n=normalize(raw);
+ const m=n.match(/(?:^|[^\p{L}])من\s+(?:مستودع\s+)?(.+?)\s+(?:الى|الي|على|علي|ع)\s+(.+)$/u);
+ const cleanTail=v=>v.split(/\s+(?:ملاحظه|ملاحظة|مخازن|مخزن|المازوت|تخريج|تواصل|الجاهز|جاهز|يتوصل|يتواصل|الحمولة|الحموله|وزن|للتواصل)(?=\s|$)|\s+(?=[+\d])/u)[0].trim();
+ const list=v=>{
+  let tail=cleanTail(v),out=[];
+  while(tail){
+   const key=[...cityCountry.keys()].sort((a,b)=>b.length-a.length).find(k=>tail===k||tail.startsWith(k+' '));
+   if(!key)return null;
+   out.push({city:canonicalPlace(key),country:cityCountry.get(key)});
+   tail=tail.slice(key.length).trim().replace(/^(?:و|او)\s+/u,'');
+  }
+  if(!out.length||out.length>5||!out.every(x=>x.country===out[0].country))return null;
+  return {city:[...new Set(out.map(x=>x.city))].join(' / '),country:out[0].country};
+ };
+ if(m){
+  const from=explicitEndpoint(m[1]);
+  if(!from)return null;
+  let to=explicitEndpoint(cleanTail(m[2]));
+  if(!to&&/^(?:لبنان|البنان)\s+حدود\s+جديد[هة]\s+/u.test(m[2])&&/منطق[هة]\s+اسمها\s+عنجر(?=$|\s)/u.test(m[2]))to={city:'عنجر',country:'لبنان'};
+  if(!to)to=list(m[2]);
+  if(to)return {from_city:from.city,from_country:from.country,to_city:to.city,to_country:to.country};
+ }
+ const bare=n.match(/(?:بدي|بدنا|مطلوب|نحتاج)\s*\d{1,3}\s*(?:سيار|سيارات|شاحنات)\s+من\s+(.+)$/u);
+ if(bare){
+  const key=[...cityCountry.keys()].sort((a,b)=>b.length-a.length).find(k=>bare[1].startsWith(k+' '));
+  if(key){const to=list(bare[1].slice(key.length).trim());if(to)return {from_city:canonicalPlace(key),from_country:cityCountry.get(key),to_city:to.city,to_country:to.country};}
+ }
+ return null;
+}
 function route(text){
  const reversed=reversedFreightRoute(text);if(reversed!==undefined)return reversed;
  const transit=loadingTransitRoute(text);if(transit!==undefined)return transit;
@@ -347,6 +379,7 @@ function route(text){
  const repeated=repeatedOriginRoute(text);if(repeated)return repeated;
  const multiple=multiDestinationRoute(text);if(multiple)return multiple;
  const explicit=explicitRoute(text);if(explicit)return explicit;
+ const dispatch=dispatchRoute(text);if(dispatch)return dispatch;
  // A Safaga ferry/transit mention alone is not a delivery endpoint.
  if(/(?:^|[^\p{L}])(?:طريق|ط|عبر|ترصيص|ترانزيت|عن طريق)\s+(?:ميناء\s+)?سفاج[اه](?=$|[^\p{L}])/u.test(geographyText(text)))return null;
  // Never let a return depot substitute for an unrecognized delivery city.
@@ -467,6 +500,7 @@ function trailer(text       ){
 function weight(text){const m=normalize(text).match(/(?:وزن\s*)?(\d+(?:[.,]\d+)?)\s*\/?\s*(?:طن|طون|تون)(?=$|[^\p{L}])/u);return m?Number(m[1].replace(",",".")):null;}
 function count(text       ){
   const n=normalize(text);
+  const shortCount=n.match(/(?:مطلوب|بدي|بدنا|نحتاج)\s*(\d{1,3})\s*سيار(?=$|[^\p{L}])/u);if(shortCount)return Math.max(1,Math.min(100,Number(shortCount[1])));
   if(/(?:برادين|سيارتين|شاحنتين|سطحتين|ستارتين|قاطرتين|مقطورتين|تريلتين|قلابين|لوبدين)/u.test(n)) return 2;
   const words={تلت:3,ثلاث:3,ثلاثة:3,تلات:3,تلاتة:3,اربع:4,اربعة:4,خمس:5,خمسة:5,ست:6,ستة:6,سبع:7,سبعة:7,ثمان:8,ثمانية:8,تسع:9,تسعة:9,عشر:10,عشرة:10};
   const wordCount=n.match(/(?:^|[^\p{L}])(تلت|ثلاثة?|تلاتة?|اربعة?|خمسة?|ستة?|سبعة?|ثمانية|ثمان|تسعة?|عشرة?)\s+(?:برادات|سيارات|شاحنات|سطحات|ستائر|ستاير|قلابات|تريلات|لوابد|لوايد|لوبدات)(?=$|[^\p{L}])/u);
@@ -590,7 +624,7 @@ function parse(rawText       ,fallbackContact            =null){
   const text=String(rawText||"").trim();
   const freightText=primaryFreightText(englishLabeledFreight(text));
   const n=normalize(freightText);
-  const availabilityHint=hasAvailableVehicle(freightText);
+  const availabilityHint=hasAvailableVehicle(freightText)||(/(?:^|[^\p{L}])العندو\s+شي\s+من\s+/u.test(n)&&Boolean(dispatchRoute(freightText)));
   const vehicleRequest=/(?:مطلوب(?:ه|ة|ين)?|يلزم(?:نا|ني)?|لازم(?:نا|ني)|نحتاج|بدنا|بدي|نبي)\s*(?:عدد\s*)?(?:(?:\d+|تلت|ثلاثة?|تلاتة?|اربعة?|خمسة?)\s*)?(?:براد|سطح|ستار|ستاير|ستائر|شاحن|سيار|تريل|قلاب|قاطر|مقطور|لوبد)/u.test(n);
   const truckAvailable=!vehicleRequest&&availabilityHint;
   const rt=(truckAvailable?colloquialAvailabilityArea(freightText)||availableAreaRoute(freightText):null)||route(freightText)||(truckAvailable?trainedFreightRoute(freightText,true):null);
@@ -609,7 +643,7 @@ function parse(rawText       ,fallbackContact            =null){
   // Vehicle + named cargo + explicit route is also a load request without "مطلوب".
   const implicitLoadRequest=!availabilityHint&&Boolean(tr)&&cg!=="حمولة غير محددة"&&Boolean(explicitRoute(freightText));
   const wanted=implicitLoadRequest||vehicleRequest||/(?:بدنا|بدي|نبي|عايزين|عاوزين|سياره\s+تحمل|سيارة\s+تحمل|مطلوب|مطلوبه|مطلوبة|مطلوبين|نحتاج|يلزم|يلزمنا|يلزمنه|لازمنا|لازمني|لزمنا|بحاجه|بحاجة|نريد|تحميل|حموله|حمولة|حمل|تنقل|نقل|برادات\s+من|براد\s+من)/u.test(n);
-  const hasVehicle=Boolean(tr)||/(?:براد|برادات|سيارات|سيارتين|سيارا(?=$|[^\p{L}])|سياره|سيارة|شاحنات|شاحنه|شاحنة|تريلا|قاطره|قاطرة|مقطوره|مقطورة|ستارتين|ستارة|ستاره|برادين|سطحتين)/u.test(n);
+  const hasVehicle=Boolean(tr)||(/(?:^|[^\p{L}])\d+\s*سيار(?=$|[^\p{L}])/u.test(n))||/(?:براد|برادات|سيارات|سيارتين|سيارا(?=$|[^\p{L}])|سياره|سيارة|شاحنات|شاحنه|شاحنة|تريلا|قاطره|قاطرة|مقطوره|مقطورة|ستارتين|ستارة|ستاره|برادين|سطحتين)/u.test(n);
   let confidence=0;
   if(rt)confidence+=0.42;
   if(fc&&(toc||availabilityHint))confidence+=0.18;
@@ -619,10 +653,11 @@ function parse(rawText       ,fallbackContact            =null){
   if(tc>1)confidence+=0.03;
   if(cg!=="حمولة غير محددة")confidence+=0.04;
   if(wanted)confidence+=0.06;
+  if(rt&&/(?:^|[^\p{L}])تحميل\s+من\s+مستودع\s+/u.test(n))confidence+=0.09;
   confidence=Math.min(0.99,Number(confidence.toFixed(2)));
   const explicitCargoAd=Boolean(explicitRoute(freightText)&&/(?:حمولة|حموله)\s+(?:خفيفة|خفيفه|جاهزة|جاهزه)/u.test(n));
   if(explicitCargoAd&&ph)confidence=Math.max(confidence,0.9);
-  const enoughFreightSignal=Boolean(tr||hasVehicle||availabilityHint||cg!=="حمولة غير محددة"||explicitCargoAd);
+  const enoughFreightSignal=Boolean(tr||hasVehicle||availabilityHint||(/(?:^|[^\p{L}])تحميل\s+من\s+مستودع\s+/u.test(n)&&Boolean(rt))||cg!=="حمولة غير محددة"||explicitCargoAd);
   const saleAd=/(?:للبيع|للايجار|للإيجار|مطلوب\s*شراء)/u.test(n);
   const publishable=Boolean(!saleAd&&enoughFreightSignal&&(truckAvailable||wanted)&&rt&&fc&&(toc||truckAvailable)&&ph&&(truckAvailable?confidence>=0.7:confidence>=0.86));
   return {kind:truckAvailable?"truck_available":wanted?"load":"unknown",publishable,confidence,reason:publishable?null:truckAvailable?"truck_availability_incomplete":!wanted?"not_a_freight_request":!rt?"route_missing":!fc||!toc?"country_inference_missing":!ph?"contact_number_missing":!enoughFreightSignal?"freight_details_missing":"confidence_below_threshold",load:rt?{transport_scope:!toc||fc===toc?"local":"international",load_mode:"FTL",from_country:fc,from_city:rt.from_city,to_country:toc,to_city:rt.to_city==="غير محدد"?null:rt.to_city,cargo_type:cg,weight_tons:wt,required_trailer_type:tr||"غير محدد",trucks_required:tc,contact_phone:ph,contact_whatsapp:ph,posted_on_behalf:true,notes:text.slice(0,1200),status:"open",load_kind:"cargo",ad_duration_days:1,contact_visibility:"registered"}:null};
