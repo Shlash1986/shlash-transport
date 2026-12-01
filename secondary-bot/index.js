@@ -40,7 +40,7 @@ const trailers                   = [
   [/(?:جنابي|اجناب|أجناب|جناب|صينيه\s*جنابي|صينية\s*جنابي)/u,"جنابي"],
   [/(?:قاطرات)/u,"قاطرة"],
   [/(?:مقطورات|مقطوره|مقطورة)/u,"مقطورة"],
-  [/(?:صواني)/u,"صواني"],
+  [/(?:^|[^\p{L}])(?:صينية|صينيه|صواني)(?!\s+جنابي)(?=$|[^\p{L}])/u,"سطحة"],
   [/(?:قلاب|قلابات|غلاب)/u,"قلاب"],
   [/(?:^|[^\p{L}])(?:لوبد(?:ات|ين)?|لوابد|لوايد)(?=$|[^\p{L}])/u,"لوبد"],
   [/(?:صهريج|صهاريج|تنك\s*مغلق|تنك)/u,"صهريج"],
@@ -614,7 +614,7 @@ function availabilityRoute(raw       ){
 // Only explicit vehicle availability counts; fuel, cargo and advances may also be available.
 function hasAvailableVehicle(raw){
  const n=normalize(raw);
- const vehicle='(?:شاحن(?:ة|ه|ات|تين)|سيار(?:ة|ه|ات|تين)|براد(?:ات|ين)?|تريل(?:ا|ة|ه|ات)|ستار(?:ة|ه|ا|تين)?|ستائر|ستاير|سطح(?:ة|ه|ات|تين)|قلاب(?:ات|ين)?|قاطر(?:ة|ه)|مقطور(?:ة|ه)|لوبد(?:ات|ين)?|لوابد|لوايد|صهريج|صهاريج|دينا|تك|انتر|بورتر|جنابي)';
+ const vehicle='(?:شاحن(?:ة|ه|ات|تين)|سيار(?:ة|ه|ات|تين)|براد(?:ات|ين)?|تريل(?:ا|ة|ه|ات)|ستار(?:ة|ه|ا|تين)?|ستائر|ستاير|سطح(?:ة|ه|ات|تين)|قلاب(?:ات|ين)?|قاطر(?:ة|ه)|مقطور(?:ة|ه)|لوبد(?:ات|ين)?|لوابد|لوايد|صهريج|صهاريج|دينا|تك|انتر|بورتر|جنابي|صيني(?:ة|ه)|صواني)';
  const state='(?:متوفر(?:ة|ه|ين)?|متاح(?:ة|ه)?|موجود(?:ة|ه|ين)?|جاهز(?:ة|ه|ين)?|فاضي(?:ة|ه|ين)?|فارغ(?:ة|ه|ين)?)';
  const gap='\\s*(?:عدد\\s*)?(?:\\d+\\s*)?(?:(?:هنداي|هيونداي|كيا|ايسوزو)\\s*)?';
  const seekingLoad=/(?:^|[^\p{L}])لعندو\s+شي(?=$|[^\p{L}])|(?:اللي|الي|يلي|العندو|ال?عنده|مين)\s*(?:عندو|عنده)?\s*(?:شي|شغل|حمل|حموله|حمولة)[\s\S]{0,50}(?:يخبر|يحكي|يتواصل)|(?:بدور|عم دور|ابحث|نبحث|بدنا|بدي)\s*(?:على|عن)?\s*(?:حمل|حموله|حمولة|شغل)|(?:الحواليه|الحواليو|اللي\s+حواليه|الي\s+حواليه)\s+شي/u.test(n);
@@ -661,7 +661,7 @@ function parse(rawText       ,fallbackContact            =null){
   const n=normalize(freightText);
   const locatedLoadSearch=/(?:^|[^\p{L}])(?:متوجد|متواجد|موجود)\s+(?:ب|في\s+)[\p{L} ]+?\s+(?:شباب\s+)?(?:العندو|اللي عندو|يلي عندو)\s+شي(?=$|[^\p{L}])/u.test(n)&&Boolean(trainedFreightRoute(freightText,true));
   const availabilityHint=locatedLoadSearch||hasAvailableVehicle(freightText)||(/(?:^|[^\p{L}])العندو\s+شي\s+من\s+/u.test(n)&&Boolean(dispatchRoute(freightText)));
-  const vehicleRequest=/(?:مطلوب(?:ه|ة|ين)?|يلزم(?:نا|ني)?|لازم(?:نا|ني)|نحتاج|بدنا|بدي|نبي)\s*(?:عدد\s*)?(?:(?:\d+|تلت|ثلاثة?|تلاتة?|اربعة?|خمسة?)\s*)?(?:براد|سطح|ستار|ستاير|ستائر|شاحن|سيار|تريل|قلاب|قاطر|مقطور|لوبد)/u.test(n);
+  const vehicleRequest=/(?:مطلوب(?:ه|ة|ين)?|يلزم(?:نا|ني)?|لازم(?:نا|ني)|نحتاج|بدنا|بدي|نبي)\s*(?:عدد\s*)?(?:(?:\d+|تلت|ثلاثة?|تلاتة?|اربعة?|خمسة?)\s*)?(?:براد|سطح|ستار|ستاير|ستائر|شاحن|سيار|تريل|قلاب|قاطر|مقطور|لوبد|صيني(?:ة|ه)|صواني)/u.test(n);
   const truckAvailable=!vehicleRequest&&availabilityHint;
   const rt=(truckAvailable?colloquialAvailabilityArea(freightText)||availableAreaRoute(freightText):null)||route(freightText)||(truckAvailable?trainedFreightRoute(freightText,true):null);
   const destinationCountry=truckAvailable&&availableDestinationCountry(freightText);
@@ -735,7 +735,7 @@ function formatChannelAd(parsed,rawText='',publication=null,adId=''){
   lines.unshift('📅 '+date+' | إعلان اليوم '+publication.daily_number,'🔖 رقم الإعلان بالمنصة: '+publication.ad_number,'');
  }
  if(from)lines.push('📍 من: '+from);
- if(to)lines.push('🏁 إلى: '+to);
+ if(to)lines.push('🏁 إلى: '+to);else if(isTruck)lines.push('🏁 الوجهة: أي وجهة (غير محددة)');
  if(isTruck&&vehicle)lines.push('🚛 النوع: '+vehicle);
  if(known(l.cargo_type))lines.push('📦 الحمولة: '+l.cargo_type);
  const weights=alternateWeights(rawText);if(weights.length>1)lines.push('⚖️ الأوزان المذكورة: '+weights.join(' / ')+' طن');else if(l.weight_tons>0)lines.push('⚖️ الوزن: '+l.weight_tons+' طن');
