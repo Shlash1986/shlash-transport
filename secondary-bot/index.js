@@ -199,7 +199,7 @@ function colloquialCottonRoute(text       ){
 const countryAliases=new Map([
  ['السعودية','السعودية'],['السعوديه','السعودية'],['المملكة العربية السعودية','السعودية'],
  ['قطر','قطر'],['الاردن','الأردن'],['سوريا','سوريا'],['العراق','العراق'],
- ['الامارات','الإمارات'],['الامارات العربية المتحدة','الإمارات'],['لبنان','لبنان'],
+ ['الامارات','الإمارات'],['الامارات العربية المتحدة','الإمارات'],['لبنان','لبنان'],['البنان','لبنان'],
  ['سلطنة عمان','عُمان'],['الكويت','الكويت'],['البحرين','البحرين'],
  ['تركيا','تركيا'],['مصر','مصر'],['اليمن','اليمن'],['ليبيا','ليبيا'],['السودان','السودان'],['فلسطين','فلسطين'],['المغرب','المغرب'],['الجزائر','الجزائر'],['تونس','تونس']
 ]);
@@ -1144,7 +1144,7 @@ async function connect(authDir=dir,candidate=false){
          let deferred=null;
          // A fresh Gulf message must not consume the next AI slot while Syrian
          // freight is already waiting for its retry timer after a quota limit.
-         const syrianWaiting=freightPriority(text)>0&&Object.entries(deliveryStore.data.retries).some(([key,job])=>key!==retryKey&&job.aiDeferred&&Date.now()-Number(job.message.messageTimestamp)*1000<FREIGHT_RETENTION_MS&&freightPriority(getText(job.message.message))===0);
+         const syrianWaiting=freightPriority(text)>0&&Date.now()-Number(m.messageTimestamp||Date.now()/1000)*1000<60000&&Object.entries(deliveryStore.data.retries).some(([key,job])=>key!==retryKey&&job.aiDeferred&&Date.now()-Number(job.message.messageTimestamp)*1000<FREIGHT_RETENTION_MS&&freightPriority(getText(job.message.message))===0);
          if(syrianWaiting)deferred={reason:'syria_priority',retryAfterMs:30000};
          const ai=deferred?null:await extractFreightAd(text,{onDeferred:reason=>{deferred=reason;}});
          if(deferred){
@@ -1219,7 +1219,7 @@ async function connect(authDir=dir,candidate=false){
  const retryPending=async()=>{
   try{
    if(activeSocket===sock&&status==='connected'){
-    const due=Object.entries(deliveryStore.data.retries).filter(([,job])=>job.next<=Date.now()).sort(([,a],[,b])=>freightPriority(getText(a.message.message))-freightPriority(getText(b.message.message))).slice(0,20);
+    const due=Object.entries(deliveryStore.data.retries).filter(([,job])=>job.next<=Date.now()).sort(([,a],[,b])=>Number(a.next)-Number(b.next)||freightPriority(getText(a.message.message))-freightPriority(getText(b.message.message))).slice(0,20);
     for(const [key,job] of due){
      if(Date.now()-Number(job.message.messageTimestamp)*1000>=FREIGHT_RETENTION_MS){await deliveryStore.remove('retries',key);console.warn('Ingest retry expired',key);continue;}
      await enqueueMessages({type:'notify',messages:[job.message]});
