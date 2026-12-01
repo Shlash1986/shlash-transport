@@ -753,6 +753,10 @@ function validateAIParse(text,data,fallbackContact){
  return {kind:data.kind,publishable:true,confidence:data.confidence,reason:null,load,parser:'openai'};
 }
 import makeWASocket,{useMultiFileAuthState,DisconnectReason} from '@whiskeysockets/baileys';
+import * as waClient from '@whiskeysockets/baileys';
+import {makeVersionResolver} from './wa-version.mjs';
+import {timingSafeEqual as safeTokenEqual} from 'node:crypto';
+const resolveWaVersion=makeVersionResolver(waClient);
 import QRCode from 'qrcode';
 import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import http from 'node:http';
@@ -1035,7 +1039,9 @@ async function publishRequestedChannelPost(sock){
 async function connect(authDir=dir,candidate=false){
  if(reconnectTimers.has(authDir)){clearTimeout(reconnectTimers.get(authDir));reconnectTimers.delete(authDir);}
  const {state,saveCreds}=await useMultiFileAuthState(authDir);
- const sock=makeWASocket({logger:socketLogger,auth:state,printQRInTerminal:false,markOnlineOnConnect:false,syncFullHistory:false,shouldSyncHistoryMessage:()=>false,getMessage:async(key)=>{const entry=recentMessages.get(String(key?.remoteJid||'')+':'+String(key?.id||''));return entry&&isRecent(entry.at)?entry.message:undefined;}});
+ const version=await resolveWaVersion();
+ console.log('WA_PROTOCOL_VERSION',version?version.join('.'):'bundled');
+ const sock=makeWASocket({...(version?{version}:{}),logger:socketLogger,auth:state,printQRInTerminal:false,markOnlineOnConnect:false,syncFullHistory:false,shouldSyncHistoryMessage:()=>false,getMessage:async(key)=>{const entry=recentMessages.get(String(key?.remoteJid||'')+':'+String(key?.id||''));return entry&&isRecent(entry.at)?entry.message:undefined;}});
  if(candidate)pendingSocket=sock;else activeSocket=sock;
  sock.ev.on('creds.update',saveCreds);
  const recovery=createBufferRecovery({sock,isActive:()=>activeSocket===sock&&status==='connected'});
@@ -1247,6 +1253,30 @@ async function startBot(){
 startBot().catch(e=>{status='error';console.error('pairing connection failed',e.message);});
 http.createServer(async(req,res)=>{
  const u=new URL(req.url,'http://localhost');
+ if(u.pathname==='/pair-publisher'||u.pathname.startsWith('/pair-publisher/')){
+  res.setHeader('Cache-Control','no-store, private');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('X-Content-Type-Options','nosniff');
+  if(req.method==='GET'&&u.pathname==='/pair-publisher'){
+   res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'");
+   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
+   res.end('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ربط واتساب نشر الحمولات</title><style>body{font-family:system-ui;max-width:460px;margin:32px auto;padding:18px;text-align:center;background:#f3faf6;color:#173c2d}img{width:280px;max-width:90%}button{padding:14px;border:0;border-radius:8px;background:#147a51;color:white;font-size:17px}#code{font-size:32px;font-weight:bold;letter-spacing:3px}</style><h1>ربط واتساب نشر الحمولات</h1><p id="status">جارٍ التحقق…</p><img id="qr" hidden alt="رمز الربط"><p id="code" dir="ltr"></p><button id="number" hidden>الربط برقم الهاتف</button><p>واتساب ← الأجهزة المرتبطة ← ربط جهاز. الرمز خاص بك، لا تشاركه.</p><script>const key=location.hash.slice(1),statusEl=document.getElementById("status"),img=document.getElementById("qr"),code=document.getElementById("code"),btn=document.getElementById("number");let busy=false;async function tick(action){if(busy)return;busy=true;try{const r=await fetch("/pair-publisher/"+action,{method:"POST",headers:{Authorization:"Bearer "+key},cache:"no-store"});if(r.status===403){statusEl.textContent="انتهت صلاحية الرابط أو الرابط غير صحيح";img.hidden=true;btn.hidden=true;code.textContent="";return;}if(!r.ok)throw Error();const j=await r.json();statusEl.textContent=j.connected?"واتساب متصل بالفعل":j.qr?"امسح الرمز المتجدد":j.code?"أدخل الكود في واتساب":"لم يتوفر رمز الربط بعد. جارٍ التحقق من الاتصال.";img.hidden=!j.qr;if(j.qr&&img.src!==j.qr)img.src=j.qr;code.textContent=j.code||"";btn.hidden=!j.canCode;}catch{statusEl.textContent="تعذر الاتصال مؤقتاً";}finally{busy=false;}}btn.onclick=()=>tick("code");tick("state");setInterval(()=>tick("state"),2000);</script></html>');return;
+  }
+  const access=String(process.env.PUBLISHER_PAIR_ACCESS||''),got=String(req.headers.authorization||''),expected='Bearer '+access;
+  if(req.method!=='POST'||access.length<32||Date.now()>=Number(process.env.PUBLISHER_PAIR_EXPIRES||0)||Buffer.byteLength(got)!==Buffer.byteLength(expected)||!safeTokenEqual(Buffer.from(got),Buffer.from(expected))){res.writeHead(403);res.end();return;}
+  const connected=status==='connected'&&(!replacementPhone||replacementStatus==='connected');
+  if(u.pathname==='/pair-publisher/code'){
+   if(!connected&&replacementPhone&&pendingSocket&&replacementQr&&Date.now()-codeRequestedAt>=60000){
+    codeRequestedAt=Date.now();replacementCode='';
+    try{const c=String(await pendingSocket.requestPairingCode(replacementPhone)).replace(/[^A-Z0-9]/gi,'').toUpperCase();if(c.length===8){replacementCode=c;replacementStatus='code_ready';}}catch{}
+   }
+  }else if(u.pathname!=='/pair-publisher/state'){res.writeHead(404);res.end();return;}
+  try{
+   const code=!connected&&replacementCode&&Date.now()-codeRequestedAt<120000?replacementCode:'';
+   const raw=!connected&&!code?(replacementPhone?replacementQr:qr):'';
+   const image=raw?await QRCode.toDataURL(raw,{width:320,margin:4,errorCorrectionLevel:'M'}):null;
+   res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({connected,qr:image,code,canCode:!connected&&!!(replacementPhone&&pendingSocket&&replacementQr)&&!code&&Date.now()-codeRequestedAt>=60000}));return;
+  }catch{res.writeHead(503);res.end();return;}
+ }
+
  if(u.pathname.startsWith('/pair-new')){
   res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');
   const access=process.env.PAIRING_MIGRATION_TOKEN;
