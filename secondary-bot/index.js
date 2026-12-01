@@ -533,20 +533,27 @@ function alternateWeights(text){
  return m?[...new Set(m[1].trim().split(/\s+/).map(Number))]:a?[...new Set([Number(a[1]),Number(a[2])])]:[];
 }
 function weight(text){if(alternateWeights(text).length>1)return null;const m=normalize(text).match(/(?:وزن\s*)?(\d+(?:[.,]\d+)?)\s*\/?\s*(?:طن|طون|تون)(?=$|[^\p{L}])/u);return m?Number(m[1].replace(",",".")):null;}
-function count(text       ){
-  const n=normalize(text);
-  const shortCount=n.match(/(?:مطلوب|بدي|بدنا|نحتاج)\s*(\d{1,3})\s*سيار(?=$|[^\p{L}])/u);if(shortCount)return Math.max(1,Math.min(100,Number(shortCount[1])));
-  if(/(?:برادين|سيارتين|شاحنتين|سطحتين|ستارتين|قاطرتين|مقطورتين|تريلتين|قلابين|لوبدين)/u.test(n)) return 2;
-  const words={تلت:3,ثلاث:3,ثلاثة:3,تلات:3,تلاتة:3,اربع:4,اربعة:4,خمس:5,خمسة:5,ست:6,ستة:6,سبع:7,سبعة:7,ثمان:8,ثمانية:8,تسع:9,تسعة:9,عشر:10,عشرة:10};
-  const wordCount=n.match(/(?:^|[^\p{L}])(تلت|ثلاثة?|تلاتة?|اربعة?|خمسة?|ستة?|سبعة?|ثمانية|ثمان|تسعة?|عشرة?)\s+(?:برادات|سيارات|شاحنات|سطحات|ستائر|ستاير|قلابات|تريلات|لوابد|لوايد|لوبدات)(?=$|[^\p{L}])/u);
-  if(wordCount)return words[wordCount[1]];
-  const pats=[
-    /(?:برادات|سطحات|شاحنات|سيارات|براد|ستارة|ستاره|شاحنة|سيارة|تريلا|سطحة)\s*(?:عدد)\s*(\d{1,3})(?!\d)/u,
-    /(?:مطلوب|نحتاج|يلزم)\s*(?:عدد\s*)?(\d{1,3})\s*(?:سياره|سيارة|شاحنه|شاحنة|براد|برادات|ستاره|ستارة|ستاير|ستائر|سطحه|سطحة|سطحات|قلاب|قلابات|جوانب|جنابي|مقطوره|مقطورة|قاطره|قاطرة|تريلا|تريله|تريلة|اورفليه|أورفليه|لوبد|لوبدات|لوابد|لوايد|صهريج|صهاريج)/u,
-    /(\d{1,3})\s*(?:سياره|سيارة|شاحنه|شاحنة|براد|برادات|ستاره|ستارة|ستاير|ستائر|سطحه|سطحة|سطحات|قلاب|قلابات|جوانب|جنابي|مقطوره|مقطورة|قاطره|قاطرة|تريلا|تريله|تريلة|اورفليه|أورفليه|لوبد|لوبدات|لوابد|لوايد|صهريج|صهاريج)/u
-  ];
-  for(const rx of pats){const m=n.match(rx);if(m)return Math.max(1,Math.min(100,Number(m[1])));}
-  return 1;
+function count(text){
+ const n=normalize(text);
+ // Only quantity attached to a requested vehicle, never a cargo count, weight or dimension.
+ const head=n.split(/(?:^|[\s،,])(?:الحمولة|الحموله|حمولة|حموله|البضاعة|البضاعه|تحميل|لنقل|وزن|الوزن|طول|الطول|من|الى|الي|تنزيل|تفريغ)(?=$|[\s،,])/u)[0].trim();
+ const vehicles='(?:ستارات|ستارت|ستارة|ستاره|ستائر|ستاير|سطحات|سطحة|سطحه|صينية|صينيه|صواني|برادات|براد|شاحنات|شاحنة|شاحنه|سيارات|سيارة|سياره|سيار|قلابات|قلاب|قاطرات|قاطرة|قاطره|مقطورات|مقطورة|مقطوره|تريلات|تريلا|تريله|تريلة|لوبدات|لوبد|لوابد|لوايد|صهاريج|صهريج|جنابي|جوانب|ناقلات|ناقلة|ناقله|اورفليه|أورفليه)';
+ const units='(?:طن|طون|تون|كيلو|كغ|كجم|متر|سم|دولار|يورو|لتر|قدم|كم|ريال|درهم|دينار|ليرة|ليره|ساعة|ساعه|يوم)';
+ const digit='(\\d{1,3})(?!\\d)';
+ const wordValues={'واحد':1,'واحدة':1,'واحده':1,'اثنين':2,'اثنان':2,'اتنين':2,'تنين':2,'ثنتين':2,'اثنتين':2,'تلت':3,'ثلاث':3,'ثلاثة':3,'ثلاثه':3,'تلات':3,'تلاتة':3,'تلاته':3,'اربع':4,'اربعة':4,'اربعه':4,'خمس':5,'خمسة':5,'خمسه':5,'ست':6,'ستة':6,'سته':6,'سبع':7,'سبعة':7,'سبعه':7,'ثمان':8,'ثمانية':8,'ثمانيه':8,'تسع':9,'تسعة':9,'تسعه':9,'عشر':10,'عشرة':10,'عشره':10};
+ const words=Object.keys(wordValues).sort((a,b)=>b.length-a.length).join('|');
+ const bound='(?=$|[^\\p{L}\\p{N}])';
+ const before='(?:^|[^\\p{L}\\p{N}])';
+ const value=v=>wordValues[v]||Math.max(1,Math.min(100,Number(v)));
+ // Prefer an explicitly stated quantity in either order. The suffix must not be a unit.
+ for(const rx of [
+  new RegExp(before+'(?:عدد\\s*)?'+digit+'\\s*'+vehicles+bound,'u'),
+  new RegExp(before+vehicles+'\\s*(?:عدد\\s*|[:=]\\s*)?'+digit+'(?![.,]\\d)(?!\\s*'+units+bound+')'+bound,'u'),
+  new RegExp(before+'('+words+')\\s+'+vehicles+bound,'u'),
+  new RegExp(before+vehicles+'\\s+(?:عدد\\s+)?('+words+')'+bound,'u')
+ ]){const m=head.match(rx);if(m)return value(m[1]);}
+ if(/(?:^|[^\p{L}])(?:برادين|سيارتين|شاحنتين|سطحتين|ستارتين|قاطرتين|مقطورتين|تريلتين|قلابين|لوبدين|ناقلتين|صينيتين)(?=$|[^\p{L}])/u.test(head))return 2;
+ return 1;
 }
 function cargo(text){const n=normalize(text);for(const w of ['اسفنج','كريمة',...cargoWords])if(new RegExp('(?:^|[^\\p{L}])(?:ال)?'+normalize(w)+'(?=$|[^\\p{L}])','u').test(n))return /^مواد [اأ]ولي[ةه]$/u.test(w)?"مواد أولية":w==="بطاطة"?"بطاطا":w;return "حمولة غير محددة";}
 function trainedFreightRoute(raw       ,available        ){
