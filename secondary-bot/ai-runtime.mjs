@@ -49,7 +49,7 @@ export async function extractFreightAd(message,{apiKey,fetchImpl=fetch,onDeferre
  if(process.env.AI_ENABLED!=='true'||!config||!apiKey||!isFreightCandidate(text))return null;
  const safeText=redactContacts(text),cacheKey=provider+'\n'+model+'\n'+safeText;
  const saved=cache.get(cacheKey);if(saved&&Date.now()-saved.at<86400000)return saved.result;
- if(Date.now()<cooldownUntil){if(lastStatus==='http_429')onDeferred({reason:lastStatus,retryAfterMs:cooldownUntil-Date.now()});return null;}
+ if(Date.now()<cooldownUntil){onDeferred({reason:lastStatus,retryAfterMs:cooldownUntil-Date.now()});return null;}
  if(Date.now()-windowAt>=3600000){windowAt=Date.now();windowCalls=0;}
  if(Date.now()-minuteAt>=60000){minuteAt=Date.now();minuteCalls=0;}
  if(inFlight>=3||windowCalls>=100||(provider==='groq'&&minuteCalls>=2)){
@@ -73,7 +73,7 @@ export async function extractFreightAd(message,{apiKey,fetchImpl=fetch,onDeferre
     const delay=retry?(Number.isFinite(seconds)?seconds*1000:Date.parse(retry)-Date.now()):60000;
     cooldownUntil=Date.now()+Math.min(86400000,Math.max(60000,Number.isFinite(delay)?delay:60000));
     onDeferred({reason:lastStatus,retryAfterMs:cooldownUntil-Date.now()});
-   }else if(response.status===401||response.status===403)cooldownUntil=Date.now()+300000;
+   }else if(response.status===401||response.status===403){cooldownUntil=Date.now()+300000;onDeferred({reason:lastStatus,retryAfterMs:300000});}
    else if(response.status>=500||response.status===408)onDeferred({reason:lastStatus,retryAfterMs:60000});
    return null;
   }
