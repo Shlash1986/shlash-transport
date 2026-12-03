@@ -1280,7 +1280,7 @@ async function connect(authDir=dir,candidate=false){
  };
  // Serialize events to avoid processing a source message twice concurrently.
  const enqueueMessages=createPriorityMessageQueue({handleBatch:handleMessages,priority:m=>freightPriority(getText(m.message)),onError:error=>console.error('Message worker error',String(error))});
- const receiveMessages=async(batch)=>{
+ const receiveMessages=async(batch,{ackDurable=false}={})=>{
   if(replacementPhone&&String(sock.user?.id||'').split('@')[0].split(':')[0]!==replacementPhone)return false;
   if(batch.type!=='notify'&&batch.type!=='append')return true;
   for(const m of batch.messages||[]){
@@ -1293,7 +1293,13 @@ async function connect(authDir=dir,candidate=false){
    const key=jid+':'+id;
    if(!isRecent(deliveryStore.data.processed[key])&&!deliveryStore.data.retries[key])await deliveryStore.put('retries',key,{message:{key:m.key,messageTimestamp:stamp/1000,message:{conversation:text}},attempts:0,next:Date.now()+30000});
   }
-  return enqueueMessages(batch);
+  const completed=await enqueueMessages(batch);
+  if(!ackDurable||completed!==false)return completed;
+  // A poll's checkpoint tracks durable intake, not external AI completion.
+  // Never advance it across a socket switch or a failed write.
+  if(activeSocket!==sock||status!=='connected')return false;
+  await deliveryStore.save();
+  return activeSocket===sock&&status==='connected';
  };
  sock.ev.on('messages.upsert',batch=>receiveMessages(batch).catch(error=>{console.error('Durable inbox error',String(error));return false;}));
  const retryPending=async()=>{
@@ -1317,7 +1323,7 @@ async function connect(authDir=dir,candidate=false){
   finally{if(activeSocket===sock){retryTimer=setTimeout(retryPending,30000);retryTimer.unref?.();}}
  };
  retryTimer=setTimeout(retryPending,30000);retryTimer.unref?.();
- channelReader=createChannelReader({sock,isActive:()=>activeSocket===sock&&status==='connected',ownChannels:ownChannelJids,onMessages:receiveMessages,statePath:authDir+'/channel-reader.json'});
+ channelReader=createChannelReader({sock,isActive:()=>activeSocket===sock&&status==='connected',ownChannels:ownChannelJids,onMessages:batch=>receiveMessages(batch,{ackDurable:true}),statePath:authDir+'/channel-reader.json'});
  // No automatic private replies. Own-channel copies go only to the owner's verified group.
 }
 async function startBot(){
