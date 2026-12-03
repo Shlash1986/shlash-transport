@@ -680,7 +680,8 @@ function plainDispatchRoute(raw){
 }
 function readyPlainDispatch(raw){
  const rt=plainDispatchRoute(raw);
- return !!(rt&&/^\+[1-9]\d{8,14}$/u.test(phone(raw)||'')&&parse(raw).publishable);
+ const parsed=parse(raw);
+ return !!((rt||explicitRoute(raw))&&parsed.kind==='load'&&parsed.publishable&&/^\+[1-9]\d{8,14}$/u.test(parsed.load?.contact_phone||''));
 }
 function parse(rawText       ,fallbackContact            =null){
   const text=String(rawText||"").trim();
