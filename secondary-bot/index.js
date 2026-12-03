@@ -1206,6 +1206,10 @@ async function connect(authDir=dir,candidate=false){
        if(!process.env.SUPABASE_URL||!process.env.SUPABASE_ANON_KEY||!process.env.TRUCKLINK_INGEST_TOKEN){completed=false;console.log('Publishing credentials missing');continue;}
        retryKey=jid+':'+sourceMessageId;
        const previousRetry=deliveryStore.data.retries[retryKey];
+       // Respect persisted AI cooldown even when a channel replays a message.
+       if(previousRetry?.aiDeferred&&Number(previousRetry.next)>Date.now()){
+        completed=false;messageCompleted=false;continue;
+       }
        await deliveryStore.put('retries',retryKey,{message:{key:m.key,messageTimestamp:Number(m.messageTimestamp||Date.now()/1000),message:{conversation:originalText}},attempts:(previousRetry?.attempts||0)+1,next:Date.now()+Math.min(900000,30000*2**Math.min(previousRetry?.attempts||0,5))});
        const sender=fromChannel?'':m.key.fromMe?(sock.user?.id||m.key.participantAlt||m.key.participant||''):(m.key.participantAlt||m.key.participant||'');
        const senderPhone=fromChannel?null:contactFromJid(sender)||((isFreightCandidate(originalText)||hasAvailableVehicle(originalText)||parse(originalText).kind!=='unknown')?await resolveSenderPhone(sock,m):null);
