@@ -13,12 +13,12 @@ function configuration(){
  const config=providers[provider];
  return {provider,config,apiKey:config?process.env[config.key]:undefined,model:config?(process.env[config.modelKey]||config.model):null};
 }
-let lastStatus='not_configured',requests=0,accepted=0,windowAt=Date.now(),windowCalls=0,inFlight=0,cooldownUntil=0,minuteAt=Date.now(),minuteCalls=0;
+let lastStatus='not_configured',requests=0,accepted=0,windowAt=Date.now(),windowCalls=0,inFlight=0,cooldownUntil=0,minuteAt=Date.now(),minuteCalls=0,provider429s=0,consecutive429s=0,cooldownReason='http_429';
 const cache=new Map();
 export function getAIStatus(){
  const {provider,config,apiKey,model}=configuration();
  const status=process.env.AI_ENABLED!=='true'?'disabled':!config?'invalid_provider':!apiKey?'not_configured':lastStatus==='not_configured'?'configured_unverified':lastStatus;
- return {status,requests,accepted,provider,model};
+ return {status,requests,accepted,provider,model,provider429s};
 }
 export function isFreightCandidate(text){
  const n=String(text||'').replace(/[ـ\u064B-\u065F\u0670]/gu,'').replace(/\s+/gu,' ').trim();
@@ -42,6 +42,27 @@ function validResult(result){
  }
  return result.confidence>=0&&result.confidence<=1&&(result.weight_tons===null||result.weight_tons>0)&&(result.trucks_required===null||result.trucks_required>0);
 }
+// An explicit provider reset is more useful than repeatedly probing an exhausted quota.
+function durationMs(value){
+ const t=String(value??'').trim();
+ if(!/^(?:\d+(?:\.\d+)?(?:ms|s|m|h|d))+$/.test(t))return 0;
+ const units={ms:1,s:1000,m:60000,h:3600000,d:86400000};
+ return [...t.matchAll(/(\d+(?:\.\d+)?)(ms|s|m|h|d)/g)].reduce((sum,m)=>sum+Number(m[1])*units[m[2]],0);
+}
+function quotaResetMs(headers,provider){
+ if(provider!=='groq')return 0;
+ return Math.max(0,...['requests','tokens'].map(kind=>{
+  const remaining=headers?.get?.('x-ratelimit-remaining-'+kind);
+  return String(remaining??'').trim()!==''&&Number(remaining)===0?durationMs(headers?.get?.('x-ratelimit-reset-'+kind)):0;
+ }));
+}
+function rateWaitMs(headers,provider,now){
+ const header=String(headers?.get?.('retry-after')??'').trim();
+ const retry=header?(/^\d+(?:\.\d+)?$/.test(header)?Number(header)*1000:Date.parse(header)-now):0;
+ const hint=Math.max(Number.isFinite(retry)?retry:0,quotaResetMs(headers,provider));
+ const fallback=60000*2**Math.min(4,Math.max(0,consecutive429s-1));
+ return Math.min(86400000,Math.max(60000,hint||fallback));
+}
 export async function extractFreightAd(message,{apiKey,fetchImpl=fetch,onDeferred=()=>{}}={}){
  const {provider,config,apiKey:configuredKey,model}=configuration();
  apiKey??=configuredKey;
@@ -49,7 +70,7 @@ export async function extractFreightAd(message,{apiKey,fetchImpl=fetch,onDeferre
  if(process.env.AI_ENABLED!=='true'||!config||!apiKey||!isFreightCandidate(text))return null;
  const safeText=redactContacts(text),cacheKey=provider+'\n'+model+'\n'+safeText;
  const saved=cache.get(cacheKey);if(saved&&Date.now()-saved.at<86400000)return saved.result;
- if(Date.now()<cooldownUntil){onDeferred({reason:lastStatus,retryAfterMs:cooldownUntil-Date.now()});return null;}
+ if(Date.now()<cooldownUntil){onDeferred({reason:cooldownReason,retryAfterMs:cooldownUntil-Date.now()});return null;}
  if(Date.now()-windowAt>=3600000){windowAt=Date.now();windowCalls=0;}
  if(Date.now()-minuteAt>=60000){minuteAt=Date.now();minuteCalls=0;}
  if(inFlight>=3||windowCalls>=100||(provider==='groq'&&minuteCalls>=2)){
@@ -69,14 +90,18 @@ export async function extractFreightAd(message,{apiKey,fetchImpl=fetch,onDeferre
   if(!response.ok){
    lastStatus='http_'+response.status;
    if(response.status===429){
-    const retry=response.headers?.get?.('retry-after'),seconds=Number(retry);
-    const delay=retry?(Number.isFinite(seconds)?seconds*1000:Date.parse(retry)-Date.now()):60000;
-    cooldownUntil=Date.now()+Math.min(86400000,Math.max(60000,Number.isFinite(delay)?delay:60000));
-    onDeferred({reason:lastStatus,retryAfterMs:cooldownUntil-Date.now()});
-   }else if(response.status===401||response.status===403){cooldownUntil=Date.now()+300000;onDeferred({reason:lastStatus,retryAfterMs:300000});}
+    provider429s++;consecutive429s++;
+    const now=Date.now(),wait=rateWaitMs(response.headers,provider,now);
+    cooldownReason='http_429';cooldownUntil=Math.max(cooldownUntil,now+wait);
+    console.warn('AI_PROVIDER_429',JSON.stringify({provider,cooldownMs:wait}));
+    onDeferred({reason:'http_429',retryAfterMs:cooldownUntil-now});
+   }else if(response.status===401||response.status===403){cooldownReason=lastStatus;cooldownUntil=Date.now()+300000;onDeferred({reason:lastStatus,retryAfterMs:300000});}
    else if(response.status>=500||response.status===408)onDeferred({reason:lastStatus,retryAfterMs:60000});
    return null;
   }
+  consecutive429s=0;
+  const reset=quotaResetMs(response.headers,provider);
+  if(reset>0){cooldownReason='provider_quota_deferred';cooldownUntil=Math.max(cooldownUntil,Date.now()+Math.min(86400000,reset));}
   const data=await response.json(),choice=data.choices?.[0];
   if(choice?.finish_reason!=='stop'||choice.message?.refusal){lastStatus='rejected';return null;}
   let result;
