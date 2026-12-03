@@ -662,6 +662,26 @@ function englishLabeledFreight(raw){
   (weightMatch?'\nوزن '+weightMatch[1]+' طن':'');
 }
 
+// A direct transport request with two named, unambiguous endpoints can
+// be published without AI. Don't treat driver load searches as shipper ads.
+function plainDispatchRoute(raw){
+ const lines=String(raw||'').split(/[\r\n]+/u).map(normalize).filter(Boolean);
+ if(lines.length<1||lines.length>3)return null;
+ if(/^(?:السلام عليكم(?: ورحمه الله(?: وبركاته)?)?|مرحبا)$/u.test(lines[0]))lines.shift();
+ if(lines.length<1||lines.length>2)return null;
+ const contact=/^(?:(?:للتواصل|التواصل|رقم الهاتف|هاتف|واتساب)\s*[:：]?\s*)?\+[1-9][0-9\s()-]{8,20}$/u;
+ if(lines.length===2&&!contact.test(lines[1]))return null;
+ const body=lines[0].replace(/\s+(?:(?:للتواصل|التواصل|رقم الهاتف|هاتف|واتساب)\s*[:：]?\s*)?\+[1-9][0-9\s()-]{8,20}$/u,'').trim();
+ const m=body.match(/^(?:مطلوب|نحتاج|بدنا|يلزمنا|نريد)\s+(?:نقل|شحن)(?:\s+(?:حموله|حمولة|بضاعه|بضاعة))?\s+من\s+([\p{L}\s-]+?)\s+(?:الى|الي|باتجاه)\s+([\p{L}\s-]+)$/u);
+ if(!m)return null;
+ const from=explicitEndpoint(m[1].trim()),to=explicitEndpoint(m[2].trim());
+ if(!from||!to||!from.country||!to.country||/غير محدد|[\/]/u.test(from.city+' '+to.city)||from.city===to.city&&from.country===to.country)return null;
+ return {from_city:from.city,from_country:from.country,to_city:to.city,to_country:to.country};
+}
+function readyPlainDispatch(raw){
+ const rt=plainDispatchRoute(raw);
+ return !!(rt&&/^\+[1-9]\d{8,14}$/u.test(phone(raw)||'')&&parse(raw).publishable);
+}
 function parse(rawText       ,fallbackContact            =null){
   const text=String(rawText||"").trim();
   const freightText=primaryFreightText(englishLabeledFreight(text));
@@ -701,7 +721,10 @@ function parse(rawText       ,fallbackContact            =null){
   confidence=Math.min(0.99,Number(confidence.toFixed(2)));
   const explicitCargoAd=Boolean(explicitRoute(freightText)&&/(?:حمولة|حموله)\s+(?:خفيفة|خفيفه|جاهزة|جاهزه)/u.test(n));
   if(explicitCargoAd&&ph)confidence=Math.max(confidence,0.9);
-  const enoughFreightSignal=Boolean(tr||hasVehicle||availabilityHint||(/(?:^|[^\p{L}])تحميل\s+من\s+مستودع\s+/u.test(n)&&Boolean(rt))||cg!=="حمولة غير محددة"||explicitCargoAd);
+  const strict=truckAvailable?null:plainDispatchRoute(freightText);
+  const localDispatch=!!(strict&&rt&&strict.from_city===rt.from_city&&strict.to_city===rt.to_city&&strict.from_country===fc&&strict.to_country===toc&&ph);
+  if(localDispatch)confidence=Math.max(confidence,0.87);
+  const enoughFreightSignal=Boolean(localDispatch||tr||hasVehicle||availabilityHint||(/(?:^|[^\p{L}])تحميل\s+من\s+مستودع\s+/u.test(n)&&Boolean(rt))||cg!=="حمولة غير محددة"||explicitCargoAd);
   const saleAd=/(?:للبيع|للايجار|للإيجار|بالايجار|بالإيجار|مطلوب\s*شراء)/u.test(n);
   const publishable=Boolean(!saleAd&&enoughFreightSignal&&(truckAvailable||wanted)&&rt&&fc&&(toc||truckAvailable)&&ph&&(truckAvailable?confidence>=0.7:confidence>=0.86));
   return {kind:truckAvailable?"truck_available":wanted?"load":"unknown",publishable,confidence,reason:publishable?null:truckAvailable?"truck_availability_incomplete":!wanted?"not_a_freight_request":!rt?"route_missing":!fc||!toc?"country_inference_missing":!ph?"contact_number_missing":!enoughFreightSignal?"freight_details_missing":"confidence_below_threshold",load:rt?{transport_scope:!toc||fc===toc?"local":"international",load_mode:"FTL",from_country:fc,from_city:rt.from_city,to_country:toc,to_city:rt.to_city==="غير محدد"?null:rt.to_city,cargo_type:cg,weight_tons:wt,required_trailer_type:tr||"غير محدد",trucks_required:tc,contact_phone:ph,contact_whatsapp:ph,posted_on_behalf:true,notes:text.slice(0,1200),status:"open",load_kind:"cargo",ad_duration_days:1,contact_visibility:"registered"}:null};
@@ -1207,7 +1230,7 @@ async function connect(authDir=dir,candidate=false){
        retryKey=jid+':'+sourceMessageId;
        const previousRetry=deliveryStore.data.retries[retryKey];
        // Respect persisted AI cooldown even when a channel replays a message.
-       if(previousRetry?.aiDeferred&&Number(previousRetry.next)>Date.now()){
+       if(previousRetry?.aiDeferred&&Number(previousRetry.next)>Date.now()&&!readyPlainDispatch(originalText)){
         completed=false;messageCompleted=false;continue;
        }
        await deliveryStore.put('retries',retryKey,{message:{key:m.key,messageTimestamp:Number(m.messageTimestamp||Date.now()/1000),message:{conversation:originalText}},attempts:(previousRetry?.attempts||0)+1,next:Date.now()+Math.min(900000,30000*2**Math.min(previousRetry?.attempts||0,5))});
@@ -1305,7 +1328,7 @@ async function connect(authDir=dir,candidate=false){
  const retryPending=async()=>{
   try{
    if(activeSocket===sock&&status==='connected'){
-    const due=Object.entries(deliveryStore.data.retries).filter(([,job])=>job.next<=Date.now()).sort(([,a],[,b])=>deliveryPriority(getText(a.message.message),Number(a.message.messageTimestamp)*1000)-deliveryPriority(getText(b.message.message),Number(b.message.messageTimestamp)*1000)||Number(a.next)-Number(b.next)).slice(0,20);
+    const due=Object.entries(deliveryStore.data.retries).filter(([,job])=>job.next<=Date.now()||job.aiDeferred&&readyPlainDispatch(getText(job.message?.message))).sort(([,a],[,b])=>deliveryPriority(getText(a.message.message),Number(a.message.messageTimestamp)*1000)-deliveryPriority(getText(b.message.message),Number(b.message.messageTimestamp)*1000)||Number(a.next)-Number(b.next)).slice(0,20);
     for(const [key,job] of due){
      if(Date.now()-Number(job.message.messageTimestamp)*1000>=FREIGHT_RETENTION_MS){await deliveryStore.remove('retries',key);console.warn('Ingest retry expired',key);continue;}
      await enqueueMessages({type:'notify',messages:[job.message]});
