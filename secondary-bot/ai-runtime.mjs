@@ -13,7 +13,7 @@ function configuration(){
  const config=providers[provider];
  return {provider,config,apiKey:config?process.env[config.key]:undefined,model:config?(process.env[config.modelKey]||config.model):null};
 }
-let lastStatus='not_configured',requests=0,accepted=0,windowAt=Date.now(),windowCalls=0,inFlight=0,cooldownUntil=0,minuteAt=Date.now(),minuteCalls=0,provider429s=0,consecutive429s=0,cooldownReason='http_429';
+let lastStatus='not_configured',requests=0,accepted=0,windowAt=Date.now(),windowCalls=0,inFlight=0,cooldownUntil=0,minuteAt=Date.now(),minuteCalls=0,provider429s=0,consecutive429s=0,consecutiveTransient=0,cooldownReason='http_429';
 const cache=new Map();
 export function getAIStatus(){
  const {provider,config,apiKey,model}=configuration();
@@ -56,12 +56,23 @@ function quotaResetMs(headers,provider){
   return String(remaining??'').trim()!==''&&Number(remaining)===0?durationMs(headers?.get?.('x-ratelimit-reset-'+kind)):0;
  }));
 }
-function rateWaitMs(headers,provider,now){
+function retryAfterMs(headers,now){
  const header=String(headers?.get?.('retry-after')??'').trim();
  const retry=header?(/^\d+(?:\.\d+)?$/.test(header)?Number(header)*1000:Date.parse(header)-now):0;
- const hint=Math.max(Number.isFinite(retry)?retry:0,quotaResetMs(headers,provider));
- const fallback=60000*2**Math.min(4,Math.max(0,consecutive429s-1));
- return Math.min(86400000,Math.max(60000,hint||fallback));
+ return Number.isFinite(retry)?Math.max(0,retry):0;
+}
+function startCooldown(reason,wait,now){
+ const until=now+Math.min(86400000,wait);
+ if(until>cooldownUntil){cooldownUntil=until;cooldownReason=reason;}
+ return {reason:cooldownReason,retryAfterMs:cooldownUntil-now};
+}
+function backoffMs(failures){
+ return 60000*2**Math.min(4,Math.max(0,failures-1));
+}
+function deferTransient(reason,headers,onDeferred){
+ const now=Date.now();
+ consecutiveTransient++;
+ onDeferred(startCooldown(reason,Math.max(retryAfterMs(headers,now),backoffMs(consecutiveTransient)),now));
 }
 export async function extractFreightAd(message,{apiKey,fetchImpl=fetch,onDeferred=()=>{}}={}){
  const {provider,config,apiKey:configuredKey,model}=configuration();
@@ -73,7 +84,7 @@ export async function extractFreightAd(message,{apiKey,fetchImpl=fetch,onDeferre
  if(Date.now()<cooldownUntil){onDeferred({reason:cooldownReason,retryAfterMs:cooldownUntil-Date.now()});return null;}
  if(Date.now()-windowAt>=3600000){windowAt=Date.now();windowCalls=0;}
  if(Date.now()-minuteAt>=60000){minuteAt=Date.now();minuteCalls=0;}
- if(inFlight>=3||windowCalls>=100||(provider==='groq'&&minuteCalls>=2)){
+ if(inFlight>=(provider==='groq'?1:3)||windowCalls>=100||(provider==='groq'&&minuteCalls>=2)){
   lastStatus='rate_limited';
   onDeferred({reason:lastStatus,retryAfterMs:Math.max(15000,windowCalls>=100?windowAt+3600000-Date.now():0,provider==='groq'&&minuteCalls>=2?minuteAt+60000-Date.now():0)});
   return null;
@@ -91,18 +102,18 @@ export async function extractFreightAd(message,{apiKey,fetchImpl=fetch,onDeferre
    lastStatus='http_'+response.status;
    if(response.status===429){
     provider429s++;consecutive429s++;
-    const now=Date.now(),wait=rateWaitMs(response.headers,provider,now);
-    cooldownReason='http_429';cooldownUntil=Math.max(cooldownUntil,now+wait);
-    console.warn('AI_PROVIDER_429',JSON.stringify({provider,cooldownMs:wait}));
-    onDeferred({reason:'http_429',retryAfterMs:cooldownUntil-now});
-   }else if(response.status===401||response.status===403){cooldownReason=lastStatus;cooldownUntil=Date.now()+300000;onDeferred({reason:lastStatus,retryAfterMs:300000});}
-   else if(response.status>=500||response.status===408)onDeferred({reason:lastStatus,retryAfterMs:60000});
+    const now=Date.now(),wait=Math.max(retryAfterMs(response.headers,now),quotaResetMs(response.headers,provider),backoffMs(consecutive429s));
+    const retry=startCooldown('http_429',wait,now);
+    console.warn('AI_PROVIDER_429',JSON.stringify({provider,cooldownMs:retry.retryAfterMs}));
+    onDeferred(retry);
+   }else if(response.status===401||response.status===403)onDeferred(startCooldown(lastStatus,300000,Date.now()));
+   else if(response.status>=500||response.status===408)deferTransient(lastStatus,response.headers,onDeferred);
    return null;
   }
-  consecutive429s=0;
   const reset=quotaResetMs(response.headers,provider);
-  if(reset>0){cooldownReason='provider_quota_deferred';cooldownUntil=Math.max(cooldownUntil,Date.now()+Math.min(86400000,reset));}
+  if(reset>0)startCooldown('provider_quota_deferred',reset,Date.now());
   const data=await response.json(),choice=data.choices?.[0];
+  consecutive429s=0;consecutiveTransient=0;
   if(choice?.finish_reason!=='stop'||choice.message?.refusal){lastStatus='rejected';return null;}
   let result;
   try{result=JSON.parse(choice.message?.content||'null');}catch{lastStatus='invalid_output';return null;}
@@ -110,6 +121,6 @@ export async function extractFreightAd(message,{apiKey,fetchImpl=fetch,onDeferre
   lastStatus='ready';if(result.publish)accepted++;
   cache.set(cacheKey,{at:Date.now(),result});if(cache.size>500)cache.delete(cache.keys().next().value);
   return result;
- }catch{lastStatus='request_failed';onDeferred({reason:lastStatus,retryAfterMs:60000});return null;}
+ }catch{lastStatus='request_failed';deferTransient(lastStatus,null,onDeferred);return null;}
  finally{inFlight--;}
 }

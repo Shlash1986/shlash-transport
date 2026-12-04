@@ -552,7 +552,7 @@ function count(text){
   new RegExp(before+'('+words+')\\s+'+vehicles+bound,'u'),
   new RegExp(before+vehicles+'\\s+(?:عدد\\s+)?('+words+')'+bound,'u')
  ]){const m=head.match(rx);if(m)return value(m[1]);}
- if(/(?:^|[^\p{L}])(?:برادين|سيارتين|شاحنتين|سطحتين|ستارتين|قاطرتين|مقطورتين|تريلتين|قلابين|لوبدين|ناقلتين|صينيتين)(?=$|[^\p{L}])/u.test(head))return 2;
+ if(/(?:^|[^\p{L}])(?:ال)?(?:برادين|سيارتين|شاحنتين|سطحتين|ستارتين|قاطرتين|مقطورتين|تريلتين|قلابين|لوبدين|ناقلتين|صينيتين)(?=$|[^\p{L}])/u.test(head))return 2;
  return 1;
 }
 function cargo(text){const n=normalize(text);for(const w of ['اسفنج','كريمة',...cargoWords])if(new RegExp('(?:^|[^\\p{L}])(?:ال)?'+normalize(w)+'(?=$|[^\\p{L}])','u').test(n))return /^مواد [اأ]ولي[ةه]$/u.test(w)?"مواد أولية":w==="بطاطة"?"بطاطا":w;return "حمولة غير محددة";}
@@ -1194,11 +1194,29 @@ async function connect(authDir=dir,candidate=false){
     if(waiting){replacementQr='';replacementCode='';replacementStatus=code===DisconnectReason.loggedOut?'logged_out':'reconnecting';}
     console.warn('WhatsApp disconnected',code);
     if((selected||waiting)&&code!==DisconnectReason.loggedOut&&!reconnectTimers.has(authDir)){
-      const attempts=openedAt&&Date.now()-openedAt>=60000?0:(reconnectAttempts.get(authDir)||0);
-      reconnectAttempts.set(authDir,attempts+1);
-      const delay=Math.min(300000,7000*2**Math.min(attempts,6));
-      console.log('WhatsApp reconnect scheduled',JSON.stringify({delayMs:delay}));
-      reconnectTimers.set(authDir,setTimeout(()=>{reconnectTimers.delete(authDir);connect(authDir,candidate).catch(e=>console.error('Reconnect error',String(e)));},delay));
+      const ownsSession=()=>activeSocket===sock||(candidate&&pendingSocket===sock);
+      if(openedAt&&Date.now()-openedAt>=60000)reconnectAttempts.delete(authDir);
+      // A failure before makeWASocket returns cannot emit another close event.
+      // Keep retrying setup with backoff, unless this socket was superseded.
+      const scheduleReconnect=()=>{
+        if(!ownsSession()||reconnectTimers.has(authDir))return;
+        const attempts=reconnectAttempts.get(authDir)||0;
+        reconnectAttempts.set(authDir,Math.min(attempts+1,6));
+        const delay=Math.min(300000,7000*2**attempts);
+        console.log('WhatsApp reconnect scheduled',JSON.stringify({delayMs:delay}));
+        const timer=setTimeout(async()=>{
+          if(reconnectTimers.get(authDir)!==timer)return;
+          reconnectTimers.delete(authDir);
+          if(!ownsSession())return;
+          try{await connect(authDir,candidate);}
+          catch{
+            console.error('WhatsApp reconnect setup failed');
+            scheduleReconnect();
+          }
+        },delay);
+        reconnectTimers.set(authDir,timer);
+      };
+      scheduleReconnect();
     }
    }
  });
