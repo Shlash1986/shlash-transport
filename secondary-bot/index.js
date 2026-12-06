@@ -1,4 +1,4 @@
-import {createChannelGroupRelay,isRelayText,cleanFreightLinks} from './channel-group-relay.mjs';
+import {createChannelGroupRelay,isRelayText,cleanFreightLinks,appendOfficialLinks} from './channel-group-relay.mjs';
 import {socketLogger} from './safe-logging.mjs';
 import {createDeliveryStore,FREIGHT_RETENTION_MS} from './delivery-store.mjs';
 import {createHash} from 'node:crypto';
@@ -773,7 +773,7 @@ function formatChannelAd(parsed,rawText='',publication=null,adId=''){
  const weights=alternateWeights(rawText);if(weights.length>1)lines.push('⚖️ الأوزان المذكورة: '+weights.join(' / ')+' طن');else if(l.weight_tons>0)lines.push('⚖️ الوزن: '+l.weight_tons+' طن');
  if(l.trucks_required>1)lines.push('🔢 عدد الشاحنات: '+l.trucks_required);
  lines.push('','📲 للتفاصيل ورقم التواصل، ادخل إلى منصة شاحنات الشرق:','https://easttrucks.com/','','🌐 تصفح الحمولات والشاحنات مجاناً.');
- return lines.join('\n');
+ return appendOfficialLinks(lines.join('\n'));
 }
 
 // Split repeated requests before parsing. Share only a sole trailing contact,

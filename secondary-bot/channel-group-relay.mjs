@@ -10,13 +10,16 @@ export const RELAY_GROUP='120363431703780865@g.us';
 export const RELAY_LINKS={
  site:'https://easttrucks.com/',
  channel:'https://whatsapp.com/channel/0029Vb88HmiK0IBl4La1aC1Q',
- group:'https://chat.whatsapp.com/'+RELAY_GROUP_INVITE
+ group:'https://chat.whatsapp.com/CPfxg7270Ng7mG5qz40C5S',
+ app:'https://play.google.com/store/apps/details?id=com.trucklink.mena'
 };
 
-export function isRelayText(text){return Object.values(RELAY_LINKS).every(link=>String(text||'').includes(link));}
+// Keep detecting older relayed posts to avoid publication loops.
+const LEGACY_GROUP_LINK='https://chat.whatsapp.com/'+RELAY_GROUP_INVITE;
+export function isRelayText(text){const value=String(text||'');return value.includes(RELAY_LINKS.site)&&value.includes(RELAY_LINKS.channel)&&(value.includes(RELAY_LINKS.group)||value.includes(LEGACY_GROUP_LINK));}
 // Compare complete destinations. Ignore sharing parameters only on the official invites.
 export function cleanFreightLinks(value){
- const allowed=Object.values(RELAY_LINKS);
+ const allowed=[...Object.values(RELAY_LINKS),LEGACY_GROUP_LINK];
  const webLink=/(?:[a-z][a-z0-9+.-]*:\/\/[^\s<>]+|(?:www\.|(?:[\p{L}\d-]+\.)+)[\p{L}]{2,63}(?::\d+)?(?:[/?#][^\s<>]*)?)/giu;
  return String(value??'').replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu,'').split(/\r?\n/u).map(line=>{
   line=line.replace(/(?:⏰\s*)?شفت\s+الحمولة\s+متأخر[؟?]?|حم[ّ]?ل\s+تطبيق\s+نقليات(?:\s+وتوصلك)?|إشعارات\s+فورية\s+بكل\s+حمولة|جديدة\s+أول\s+ما\s+تنزل(?:\s*[🔔👇])*/gu,'');
@@ -26,17 +29,21 @@ export function cleanFreightLinks(value){
     const url=new URL(/^[a-z][\w+.-]*:\/\//iu.test(target)?target:'https://'+target);
     if(url.protocol!=='https:'||url.username||url.password)return '';
     const canonical=url.origin+url.pathname;
+    if(canonical==='https://play.google.com/store/apps/details'){
+     return url.searchParams.get('id')==='com.trucklink.mena'&&url.searchParams.getAll('id').length===1?RELAY_LINKS.app:'';
+    }
     if(allowed.includes(canonical))return canonical;
    }catch{}
    return '';
   }).trimEnd();
  }).join('\n').replace(/\n{3,}/gu,'\n\n').trim();
 }
-export function formatGroupRelay(text){
- const body=cleanFreightLinks(text);
- const links=[['🌐 منصة شاحنات الشرق',RELAY_LINKS.site],['👥 قروب شاحنات الشرق',RELAY_LINKS.group],['📢 قناة الحمولات',RELAY_LINKS.channel]];
- return [body,...links.filter(([,url])=>!body.includes(url)).map(([label,url])=>label+'\n'+url)].join('\n\n');
+export function appendOfficialLinks(text){
+ const body=String(text||'').trim();
+ const links=[['🌐 منصة شاحنات الشرق',RELAY_LINKS.site],['📲 تابع أحدث الحمولات والشاحنات عبر تطبيق شاحنات الشرق مجاناً.',RELAY_LINKS.app],['👥 مجموعة شاحنات الشرق على واتساب',RELAY_LINKS.group],['📢 قناة شاحنات الشرق على واتساب',RELAY_LINKS.channel]];
+ return [body,...links.filter(([,url])=>!body.includes(url)).map(([label,url])=>label+'\n'+url)].filter(Boolean).join('\n\n');
 }
+export function formatGroupRelay(text){return appendOfficialLinks(cleanFreightLinks(text));}
 function messageText(message){
  let content=message;
  for(let i=0;i<8&&content;i++){
