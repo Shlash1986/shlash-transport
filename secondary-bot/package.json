@@ -7,11 +7,10 @@
     "test": "node --test *.test.mjs"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "6.7.24",
+    "@whiskeysockets/baileys": "7.1.0",
     "qrcode": "1.5.4"
   },
   "overrides": {
-    "ws": "8.23.0",
-    "follow-redirects": "1.16.2"
+    "ws": "8.23.0"
   }
 }
