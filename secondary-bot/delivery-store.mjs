@@ -44,7 +44,18 @@ export async function createDeliveryStore(path,now=()=>Date.now()){
  let writes=Promise.resolve();
  function save(){
   if(!path)return Promise.resolve();
-  const task=writes.then(async()=>{const bytes=await compress(JSON.stringify(data),{level:constants.Z_BEST_SPEED});try{await writeFile(path+'.tmp',bytes,{mode:0o600});await rename(path+'.tmp',path);}catch(error){await rm(path+'.tmp',{force:true});if(error.code!=='ENOSPC')throw error;const previous=await lstat(path).catch(()=>null);if(!previous||previous.size<=bytes.length)throw error;/* Freight-only cache: reclaim its old blocks when atomic replacement cannot fit. Never touch auth files. */await rm(path,{force:true});await writeFile(path,bytes,{mode:0o600});console.warn('Freight cache compacted under disk pressure');}});
+  const task=writes.then(async()=>{
+   const bytes=await compress(JSON.stringify(data),{level:constants.Z_BEST_SPEED});
+   try{
+    await writeFile(path+'.tmp',bytes,{mode:0o600});
+    await rename(path+'.tmp',path);
+   }catch(error){
+    await rm(path+'.tmp',{force:true}).catch(()=>{});
+    // A full volume must not erase the last durable inbox/outbox snapshot.
+    // Fail the write so channel intake does not acknowledge the checkpoint.
+    throw error;
+   }
+  });
   writes=task.catch(()=>{});return task;
  }
  function prune(){
