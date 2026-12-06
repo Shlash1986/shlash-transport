@@ -184,3 +184,37 @@ test('401 preserves the intake record for administrative recovery',async()=>{
  assert.equal(await ai.extractFreightAd(freight,{fetchImpl:async()=>({ok:false,status:401}),onDeferred:d=>deferred.push(d)}),null);
  assert.deepEqual(deferred,[{reason:'http_401',retryAfterMs:300000}]);
 });
+
+test('positive but inadequate Groq token headroom delays a queued candidate before any API call',async()=>{
+ const ai=await runtime(groq),clock=Date.now;let now=clock();Date.now=()=>now;
+ const deferred=[];let calls=0;
+ const options={fetchImpl:async()=>++calls===1?{...response(),headers:new Headers({
+  'x-ratelimit-remaining-tokens':'1200','x-ratelimit-limit-tokens':'8000','x-ratelimit-reset-tokens':'7.66s'
+ })}:response(),onDeferred:d=>deferred.push(d)};
+ try{
+  assert.deepEqual(await ai.extractFreightAd(freight,options),result);
+  assert.deepEqual(await ai.extractFreightAd(freight,options),result); // cache does not consume quota
+  now+=2000;
+  assert.equal(await ai.extractFreightAd(freight+' براد',options),null);
+  assert.equal(calls,1);
+  assert.deepEqual(deferred,[{reason:'provider_token_headroom',retryAfterMs:5660}]);
+  assert.equal(ai.getAIStatus().providerQuotaDeferrals,1);
+  now+=5660;
+  assert.deepEqual(await ai.extractFreightAd(freight+' براد',options),result);
+  assert.equal(calls,2);
+ }finally{Date.now=clock;}
+});
+
+test('ample Groq token headroom and invalid token headers do not impose extra waits',async()=>{
+ for(const headers of [
+  {'x-ratelimit-remaining-tokens':'7300','x-ratelimit-limit-tokens':'8000','x-ratelimit-reset-tokens':'15s'},
+  {'x-ratelimit-remaining-tokens':'1200','x-ratelimit-reset-tokens':'not a duration'},
+  {'x-ratelimit-remaining-tokens':'1200','x-ratelimit-limit-tokens':'1200','x-ratelimit-reset-tokens':'15s'}
+ ]){
+  const ai=await runtime(groq);let calls=0;
+  const options={fetchImpl:async()=>{calls++;return {...response(),headers:new Headers(headers)};}};
+  assert.deepEqual(await ai.extractFreightAd(freight,options),result);
+  assert.deepEqual(await ai.extractFreightAd(freight+' براد',options),result);
+  assert.equal(calls,2);
+ }
+});
