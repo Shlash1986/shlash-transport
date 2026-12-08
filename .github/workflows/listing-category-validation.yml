@@ -1,0 +1,18 @@
+name: Listing category validation
+on:
+  push:
+    branches:
+      - feature/whatsapp-job-service-classifier-20261208
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check secondary-bot/listing-category-candidates.mjs
+      - run: node --test secondary-bot/listing-category-candidates.test.mjs
