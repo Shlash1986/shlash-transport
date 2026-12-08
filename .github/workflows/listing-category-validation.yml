@@ -1,0 +1,54 @@
+name: Listing category validation
+on:
+  push:
+    branches:
+      - feature/whatsapp-job-service-classifier-20261208
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check secondary-bot/listing-category-candidates.mjs
+      - run: node --check secondary-bot/index.js
+      - name: Require all new category and light-vehicle tests to pass
+        run: node --test secondary-bot/listing-category-candidates.test.mjs secondary-bot/light-vehicle-publisher.test.mjs
+      - uses: actions/checkout@v4
+        with:
+          ref: 9edd99cfc62867cb8ce61fdf69710f6b258d466c
+          path: production-baseline
+      - name: Compare legacy freight tests against currently deployed commit
+        shell: bash
+        run: |
+          set +e
+          TESTS=(secondary-bot/freight-shorthand.test.mjs secondary-bot/incident-regression.test.mjs secondary-bot/transit-route.test.mjs secondary-bot/nuweiba-contact.test.mjs)
+          (cd production-baseline && node --test --test-reporter=tap "${TESTS[@]}") > /tmp/production-tests.tap 2>&1
+          BASE=$?
+          node --test --test-reporter=tap "${TESTS[@]}" > /tmp/candidate-tests.tap 2>&1
+          CANDIDATE=$?
+          set -e
+          cat /tmp/production-tests.tap
+          cat /tmp/candidate-tests.tap
+          export BASE CANDIDATE
+          python3 - <<'PY'
+          import os, re, sys
+          def failures(path):
+              text=open(path).read()
+              names=set(re.findall(r'^not ok \d+ - (.+)$',text,re.M))
+              total=re.search(r'^# tests (\d+)$',text,re.M)
+              if not total:
+                  raise SystemExit('Missing complete TAP result')
+              return names,int(total.group(1))
+          baseline,n=failures('/tmp/production-tests.tap')
+          candidate,m=failures('/tmp/candidate-tests.tap')
+          print('BASELINE_FAILURES',sorted(baseline))
+          print('CANDIDATE_FAILURES',sorted(candidate))
+          if m!=n or candidate-baseline or (int(os.environ['CANDIDATE'])!=0 and not candidate):
+              raise SystemExit('New regression or incomplete execution')
+          print('No newly failing legacy tests; existing failures remain visible above.')
+          PY
