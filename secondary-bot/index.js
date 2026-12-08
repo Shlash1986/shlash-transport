@@ -70,7 +70,7 @@ trailers.unshift(
  [/(?:سايلو|سيلو)/u,"سايلو"],
  [/(?:^|[^\p{L}])(?:دينا|دينة|دنه)(?=$|[^\p{L}])/u,"دينا"],
  [/(?:^|[^\p{L}])(?:بيك\s*اب|pickup)(?=$|[^\p{L}])/u,"بيك أب"],
- [/(?:^|[^\p{L}])(?:فان|van)(?=$|[^\p{L}])/u,"فان"],
+ [/(?:^|[^\p{L}])(?:van|(?:مطلوب|نحتاج|بدنا|متوفر|متاح|عندي|يوجد)\s+فان|فان\s+(?:متوفر|متاح|فارغ|فاضي|صغير|لنقل|من))(?=$|[^\p{L}])/u,"فان"],
  [/(?:ونش|كرين)/u,"ونش"],
  [/(?:براد\s*تجميد|فريزر)/u,"براد تجميد"],
  [/(?:صاره|صارة)/u,"صارة"]
@@ -546,7 +546,7 @@ function alternateWeights(text){
 function weight(text){
  let cargoText=normalize(text).replace(/[٫]/g,'.');
  const capacity=lightVehicleCapacity(cargoText);
- if(capacity)cargoText=cargoText.replace(capacity[0],' ');
+ if(capacity)cargoText=cargoText.slice(0,capacity.index)+' '+cargoText.slice(capacity.index+capacity[0].length);
  if(alternateWeights(cargoText).length>1)return null;
  const m=cargoText.match(/(?:وزن\s*)?(\d+(?:[.,]\d+)?)\s*\/?\s*(?:طن|طون|تون)(?=$|[^\p{L}])/u);
  return m?Number(m[1].replace(",",".")):null;
@@ -707,7 +707,7 @@ function parse(rawText       ,fallbackContact            =null){
   const n=normalize(freightText);
   const locatedLoadSearch=/(?:^|[^\p{L}])(?:متوجد|متواجد|موجود)\s+(?:ب|في\s+)[\p{L} ]+?\s+(?:شباب\s+)?(?:العندو|اللي عندو|يلي عندو)\s+شي(?=$|[^\p{L}])/u.test(n)&&Boolean(trainedFreightRoute(freightText,true));
   const availabilityHint=locatedLoadSearch||hasAvailableVehicle(freightText)||(/(?:^|[^\p{L}])العندو\s+شي\s+من\s+/u.test(n)&&Boolean(dispatchRoute(freightText)));
-  const vehicleRequest=/(?:مطلوب(?:ه|ة|ين)?|يلزم(?:نا|ني)?|لازم(?:نا|ني)|نحتاج|بدنا|بدي|نبي)\s*(?:عدد\s*)?(?:(?:\d+|تلت|ثلاثة?|تلاتة?|اربعة?|خمسة?)\s*)?(?:براد|سطح|ستار|ستاير|ستائر|شاحن|سيار|تريل|قلاب|قاطر|مقطور|لوبد|صيني(?:ة|ه)|صواني)/u.test(n);
+  const vehicleRequest=/(?:مطلوب(?:ه|ة|ين)?|يلزم(?:نا|ني)?|لازم(?:نا|ني)|نحتاج|بدنا|بدي|نبي)\s*(?:عدد\s*)?(?:(?:\d+|تلت|ثلاثة?|تلاتة?|اربعة?|خمسة?)\s*)?(?:براد|سطح|ستار|ستاير|ستائر|شاحن|سيار|تريل|قلاب|قاطر|مقطور|لوبد|دينا|بيك\s*اب|فان|صيني(?:ة|ه)|صواني)/u.test(n);
   const truckAvailable=!vehicleRequest&&availabilityHint;
   const preferredAvailable=truckAvailable?trainedFreightRoute(freightText,true):null;
   const rt=(truckAvailable?colloquialAvailabilityArea(freightText)||availableAreaRoute(freightText)||(preferredAvailable?.to_city?.includes(' / ')?preferredAvailable:null):null)||route(freightText)||preferredAvailable;
@@ -1286,12 +1286,10 @@ async function connect(authDir=dir,candidate=false){
        if(category){
         const label=category.opportunity_type||category.service_type||category.kind;
         messageDiagnostics.additionalCategories[label]=(messageDiagnostics.additionalCategories[label]||0)+1;
-        // Observe non-freight categories without publishing them or bypassing consent.
-        // Leave the existing freight path unchanged for mixed or accepted freight.
-        if(!preliminary.publishable&&(category.kind==='job'||category.kind==='service')){
+        // Shadow classification only: do not discard messages or change the existing
+        // freight path before a dedicated authorized job/service publisher is available.
+        if(category.kind==='job'||category.kind==='service'){
          console.info('NON_FREIGHT_CATEGORY_DETECTED',JSON.stringify({kind:category.kind,category:label,publication:'not_enabled'}));
-         await markProcessed(cacheKey);
-         continue;
         }
        }
        let finalParsed=preliminary;
