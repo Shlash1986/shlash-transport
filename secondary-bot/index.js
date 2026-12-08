@@ -7,6 +7,7 @@ import {extractFreightAd,getAIStatus,isFreightCandidate} from './ai-runtime.mjs'
 import {createPriorityMessageQueue} from './priority-queue.mjs';
 import {createBufferRecovery,definitelyUnsent} from './connection-recovery.mjs';
 import {createOfflineDrain} from './offline-drain.mjs';
+import {classifyListingCandidate} from './listing-category-candidates.mjs';
 const ARABIC_DIGITS                        = { "٠":"0","١":"1","٢":"2","٣":"3","٤":"4","٥":"5","٦":"6","٧":"7","٨":"8","٩":"9","۰":"0","۱":"1","۲":"2","۳":"3","۴":"4","۵":"5","۶":"6","۷":"7","۸":"8","۹":"9" };
 function normalize(input=""){ return String(input).replace(/[A-Z]/g,c=>c.toLowerCase()).replace(/[٠-٩۰-۹]/g,d=>ARABIC_DIGITS[d]||d).replace(/[ـ\u064B-\u065F\u0670]/g,"").replace(/ی/g,"ي").replace(/ک/g,"ك").replace(/ہ/g,"ه").replace(/[إأآ]/g,"ا").replace(/ى/g,"ي").replace(/ؤ/g,"و").replace(/ئ/g,"ي").replace(/\s+/g," ").trim(); }
 const cityCountry = new Map               ();
@@ -68,6 +69,8 @@ trailers.unshift(
  [/(?:حاوية|حاويات|كونتينر|كونتينرات|كونتير|كونتيرات|كنتنر|كنتنرات|كونتنر|كونتنرات|container)/iu,"حاويات"],
  [/(?:سايلو|سيلو)/u,"سايلو"],
  [/(?:^|[^\p{L}])(?:دينا|دينة|دنه)(?=$|[^\p{L}])/u,"دينا"],
+ [/(?:^|[^\p{L}])(?:بيك\s*اب|pickup)(?=$|[^\p{L}])/u,"بيك أب"],
+ [/(?:^|[^\p{L}])(?:فان|van)(?=$|[^\p{L}])/u,"فان"],
  [/(?:ونش|كرين)/u,"ونش"],
  [/(?:براد\s*تجميد|فريزر)/u,"براد تجميد"],
  [/(?:صاره|صارة)/u,"صارة"]
@@ -511,6 +514,11 @@ function normalizeContact(raw, fallback, country, destinationCountry){
   }
   return candidates.size===1?[...candidates][0]:null;
 }
+// An explicit vehicle class is not the cargo's weight.
+function lightVehicleCapacity(text){
+ const n=normalize(text).replace(/[٫,]/g,'.');
+ return n.match(/(?:^|[^\p{L}])(?:شاحن[ةه]|سيار[ةه]|دينا|فان|بيك\s*اب|انتر)\s+(?:(?:صغير[ةه]|متوسط[ةه]|سعتها|حمولتها|وزنها)\s+)?(3\.5|7\.5|12)\s*(?:طن|t\b)(?![\p{L}\d])/u);
+}
 function trailer(text       ){
   const n=normalize(text);
   const found      =[];
@@ -520,8 +528,11 @@ function trailer(text       ){
   }
   found.sort((a,b)=>a.idx-b.idx || b.len-a.len);
   const labels         =[];
+  const capacity=lightVehicleCapacity(text);
+  if(capacity)labels.push('شاحنة '+(capacity[1]==='3.5'?'صغيرة ':'متوسطة ')+capacity[1]+' طن');
   for(const f of found){
     if(f.label==="جوانب" && found.some(x=>x.label==="جوانب ألماني"||x.label==="جوانب عالية"))continue;
+    if(capacity&&["دينا","بيك أب","فان"].includes(f.label))continue;
     if(!labels.includes(f.label))labels.push(f.label);
   }
   return labels.length?labels.join(" أو "):null;
@@ -532,7 +543,14 @@ function alternateWeights(text){
  const a=n.match(/(?:^|[^\p{L}])وزن\s+(\d{1,3})\s*(?:طن|طون|تون)\s+(\d{1,3})(?=$|\s+(?:الي|اللي|يلي|او|جاهز|يتواصل|يتوصل))/u);
  return m?[...new Set(m[1].trim().split(/\s+/).map(Number))]:a?[...new Set([Number(a[1]),Number(a[2])])]:[];
 }
-function weight(text){if(alternateWeights(text).length>1)return null;const m=normalize(text).match(/(?:وزن\s*)?(\d+(?:[.,]\d+)?)\s*\/?\s*(?:طن|طون|تون)(?=$|[^\p{L}])/u);return m?Number(m[1].replace(",",".")):null;}
+function weight(text){
+ let cargoText=normalize(text).replace(/[٫]/g,'.');
+ const capacity=lightVehicleCapacity(cargoText);
+ if(capacity)cargoText=cargoText.replace(capacity[0],' ');
+ if(alternateWeights(cargoText).length>1)return null;
+ const m=cargoText.match(/(?:وزن\s*)?(\d+(?:[.,]\d+)?)\s*\/?\s*(?:طن|طون|تون)(?=$|[^\p{L}])/u);
+ return m?Number(m[1].replace(",",".")):null;
+}
 function count(text){
  const n=normalize(text);
  // Only quantity attached to a requested vehicle, never a cargo count, weight or dimension.
@@ -621,7 +639,7 @@ function availabilityRoute(raw       ){
 // Only explicit vehicle availability counts; fuel, cargo and advances may also be available.
 function hasAvailableVehicle(raw){
  const n=normalize(raw);
- const vehicle='(?:شاحن(?:ة|ه|ات|تين)|سيار(?:ة|ه|ات|تين)|براد(?:ات|ين)?|تريل(?:ا|ة|ه|ات)|ستار(?:ة|ه|ا|تين)?|ستائر|ستاير|سطح(?:ة|ه|ات|تين)|قلاب(?:ات|ين)?|قاطر(?:ة|ه)|مقطور(?:ة|ه)|لوبد(?:ات|ين)?|لوابد|لوايد|صهريج|صهاريج|دينا|تك|انتر|بورتر|جنابي|صيني(?:ة|ه)|صواني)';
+ const vehicle='(?:شاحن(?:ة|ه|ات|تين)|سيار(?:ة|ه|ات|تين)|براد(?:ات|ين)?|تريل(?:ا|ة|ه|ات)|ستار(?:ة|ه|ا|تين)?|ستائر|ستاير|سطح(?:ة|ه|ات|تين)|قلاب(?:ات|ين)?|قاطر(?:ة|ه)|مقطور(?:ة|ه)|لوبد(?:ات|ين)?|لوابد|لوايد|صهريج|صهاريج|دينا|بيك\\s*اب|فان|تك|انتر|بورتر|جنابي|صيني(?:ة|ه)|صواني)';
  const state='(?:متوفر(?:ة|ه|ين)?|متاح(?:ة|ه)?|موجود(?:ة|ه|ين)?|جاهز(?:ة|ه|ين)?|فاضي(?:ة|ه|ين)?|فارغ(?:ة|ه|ين)?)';
  const gap='\\s*(?:عدد\\s*)?(?:\\d+\\s*)?(?:(?:هنداي|هيونداي|كيا|ايسوزو)\\s*)?';
  const seekingLoad=/(?:^|[^\p{L}])لعندو\s+شي(?=$|[^\p{L}])|(?:اللي|الي|يلي|العندو|ال?عنده|مين)\s*(?:عندو|عنده)?\s*(?:شي|شغل|حمل|حموله|حمولة)[\s\S]{0,50}(?:يخبر|يحكي|يتواصل)|(?:بدور|عم دور|ابحث|نبحث|بدنا|بدي)\s*(?:على|عن)?\s*(?:حمل|حموله|حمولة|شغل)|(?:الحواليه|الحواليو|اللي\s+حواليه|الي\s+حواليه)\s+شي/u.test(n);
@@ -1004,7 +1022,7 @@ const replacementSession=String(process.env.WA_REPLACEMENT_SESSION||'');
 if(replacementSession&&!/^[a-zA-Z0-9_-]{1,50}$/.test(replacementSession))throw new Error('Invalid replacement session name');
 const replacementDir=replacementPhone?'/data/wa-session-'+replacementPhone+(replacementSession?'-'+replacementSession:''):null;
 let pendingSocket=null,replacementQr='',replacementCode='',replacementStatus=replacementPhone?'starting':'not_requested',codeRequestedAt=0;
-const messageDiagnostics={noText:0,duplicate:0,rejected:0,published:0,reasons:{},unsupportedTypes:{}};
+const messageDiagnostics={noText:0,duplicate:0,rejected:0,published:0,reasons:{},unsupportedTypes:{},additionalCategories:{}};
 let channelReaderStatus={enabled:true,status:'starting'};
 let receivedChannelMessages=0;
 let receivedGroupMessages=0,publishedLoads=0,publishedTrucks=0,publishedChannel=0,lastReceivedAt=null,lastPublishError='';
@@ -1264,6 +1282,18 @@ async function connect(authDir=dir,candidate=false){
        freightKey=null;
        try{
        const preliminary=parse(text,senderPhone);
+       const category=classifyListingCandidate(text);
+       if(category){
+        const label=category.opportunity_type||category.service_type||category.kind;
+        messageDiagnostics.additionalCategories[label]=(messageDiagnostics.additionalCategories[label]||0)+1;
+        // Observe non-freight categories without publishing them or bypassing consent.
+        // Leave the existing freight path unchanged for mixed or accepted freight.
+        if(!preliminary.publishable&&(category.kind==='job'||category.kind==='service')){
+         console.info('NON_FREIGHT_CATEGORY_DETECTED',JSON.stringify({kind:category.kind,category:label,publication:'not_enabled'}));
+         await markProcessed(cacheKey);
+         continue;
+        }
+       }
        let finalParsed=preliminary;
        if(!finalParsed.publishable&&isFreightCandidate(text)&&(phone(text)||senderPhone||contactFromJid(sender))){
          let deferred=null;
