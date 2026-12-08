@@ -1,5 +1,5 @@
 // Server-only AI fallback. It never sends WhatsApp messages or chooses a phone.
-// Provider keys stay in Railway variables. No automatic switch to a paid provider.
+// Provider keys stay in Railway variables. Failover requires explicit configuration and an available key.
 const countries=['سوريا','الأردن','العراق','السعودية','الإمارات','لبنان','عُمان','الكويت','قطر','البحرين','تركيا','مصر','اليمن','ليبيا','السودان','فلسطين','المغرب','الجزائر','تونس'];
 const nullableString={type:['string','null']};
 const properties={publish:{type:'boolean'},kind:{type:'string',enum:['load','truck_available','unknown']},from_city:nullableString,to_city:nullableString,from_country:{type:['string','null'],enum:[...countries,null]},to_country:{type:['string','null'],enum:[...countries,null]},cargo_type:nullableString,vehicle_type:nullableString,weight_tons:{type:['number','null']},trucks_required:{type:['integer','null']},confidence:{type:'number'}};
@@ -7,21 +7,11 @@ const providers={
  groq:{url:'https://api.groq.com/openai/v1/chat/completions',key:'GROQ_API_KEY',modelKey:'GROQ_MODEL',model:'openai/gpt-oss-120b'},
  openai:{url:'https://api.openai.com/v1/chat/completions',key:'OPENAI_API_KEY',modelKey:'OPENAI_MODEL',model:'gpt-4o-mini'}
 };
-function configuration(){
+function configuration(override){
  // Preserve existing OpenAI installations; new installations use Groq.
- const provider=String(process.env.AI_PROVIDER||(process.env.OPENAI_API_KEY?'openai':'groq')).trim().toLowerCase();
+ const provider=String(override||process.env.AI_PROVIDER||(process.env.OPENAI_API_KEY?'openai':'groq')).trim().toLowerCase();
  const config=providers[provider];
  return {provider,config,apiKey:config?process.env[config.key]:undefined,model:config?(process.env[config.modelKey]||config.model):null};
-}
-let lastStatus='not_configured',requests=0,accepted=0,windowAt=Date.now(),windowCalls=0,inFlight=0,cooldownUntil=0,minuteAt=Date.now(),minuteCalls=0,provider429s=0,consecutive429s=0,consecutiveTransient=0,cooldownReason='http_429';
-const cache=new Map();
-const GROQ_COMPLETION_CAP=2048;
-const GROQ_FIXED_PROMPT_RESERVE=1024;
-let groqTokenBudget=null,providerQuotaDeferrals=0;
-export function getAIStatus(){
- const {provider,config,apiKey,model}=configuration();
- const status=process.env.AI_ENABLED!=='true'?'disabled':!config?'invalid_provider':!apiKey?'not_configured':lastStatus==='not_configured'?'configured_unverified':lastStatus;
- return {status,requests,accepted,provider,model,provider429s,providerQuotaDeferrals};
 }
 export function isFreightCandidate(text){
  const n=String(text||'').replace(/[ـ\u064B-\u065F\u0670]/gu,'').replace(/\s+/gu,' ').trim();
@@ -59,6 +49,17 @@ function quotaResetMs(headers,provider){
   return String(remaining??'').trim()!==''&&Number(remaining)===0?durationMs(headers?.get?.('x-ratelimit-reset-'+kind)):0;
  }));
 }
+function createRuntime(override=null,{fallback=false}={}){
+let lastStatus='not_configured',requests=0,accepted=0,windowAt=Date.now(),windowCalls=0,inFlight=0,cooldownUntil=0,minuteAt=Date.now(),minuteCalls=0,provider429s=0,consecutive429s=0,consecutiveTransient=0,cooldownReason='http_429';
+const cache=new Map();
+const GROQ_COMPLETION_CAP=2048;
+const GROQ_FIXED_PROMPT_RESERVE=1024;
+let groqTokenBudget=null,providerQuotaDeferrals=0;
+function getAIStatus(){
+ const {provider,config,apiKey,model}=configuration(override);
+ const status=process.env.AI_ENABLED!=='true'?'disabled':!config?'invalid_provider':!apiKey?'not_configured':lastStatus==='not_configured'?'configured_unverified':lastStatus;
+ return {status,requests,accepted,provider,model,provider429s,providerQuotaDeferrals};
+}
 function observeGroqTokens(headers,model,now){
  const header=headers?.get?.('x-ratelimit-remaining-tokens');
  const remaining=String(header??'').trim();
@@ -93,8 +94,8 @@ function deferTransient(reason,headers,onDeferred){
  consecutiveTransient++;
  onDeferred(startCooldown(reason,Math.max(retryAfterMs(headers,now),backoffMs(consecutiveTransient)),now));
 }
-export async function extractFreightAd(message,{apiKey,fetchImpl=fetch,onDeferred=()=>{}}={}){
- const {provider,config,apiKey:configuredKey,model}=configuration();
+async function extractFreightAd(message,{apiKey,fetchImpl=fetch,onDeferred=()=>{}}={}){
+ const {provider,config,apiKey:configuredKey,model}=configuration(override);
  apiKey??=configuredKey;
  const text=String(message||'').trim().slice(0,4000);
  if(process.env.AI_ENABLED!=='true'||!config||!apiKey||!isFreightCandidate(text))return null;
@@ -108,9 +109,10 @@ export async function extractFreightAd(message,{apiKey,fetchImpl=fetch,onDeferre
  }
  if(Date.now()-windowAt>=3600000){windowAt=Date.now();windowCalls=0;}
  if(Date.now()-minuteAt>=60000){minuteAt=Date.now();minuteCalls=0;}
- if(inFlight>=(provider==='groq'?1:3)||windowCalls>=100||(provider==='groq'&&minuteCalls>=2)){
+ const hourLimit=fallback?20:100,minuteLimit=fallback?1:provider==='groq'?2:Infinity,concurrencyLimit=fallback?1:provider==='groq'?1:3;
+ if(inFlight>=concurrencyLimit||windowCalls>=hourLimit||minuteCalls>=minuteLimit){
   lastStatus='rate_limited';
-  onDeferred({reason:lastStatus,retryAfterMs:Math.max(15000,windowCalls>=100?windowAt+3600000-Date.now():0,provider==='groq'&&minuteCalls>=2?minuteAt+60000-Date.now():0)});
+  onDeferred({reason:lastStatus,retryAfterMs:Math.max(15000,windowCalls>=hourLimit?windowAt+3600000-Date.now():0,minuteCalls>=minuteLimit?minuteAt+60000-Date.now():0)});
   return null;
  }
  requests++;windowCalls++;minuteCalls++;inFlight++;
@@ -148,4 +150,34 @@ export async function extractFreightAd(message,{apiKey,fetchImpl=fetch,onDeferre
   return result;
  }catch{lastStatus='request_failed';deferTransient(lastStatus,null,onDeferred);return null;}
  finally{inFlight--;}
+}
+
+ return {getAIStatus,extractFreightAd};
+}
+const primary=createRuntime();
+const fallbackRuntimes=new Map();
+function configuredFallback(){
+ const name=String(process.env.AI_FALLBACK_PROVIDER||'').trim().toLowerCase();
+ if(!name||name===configuration().provider||!providers[name]||!configuration(name).apiKey)return null;
+ if(!fallbackRuntimes.has(name))fallbackRuntimes.set(name,createRuntime(name,{fallback:true}));
+ return fallbackRuntimes.get(name);
+}
+function failoverEligible(reason){
+ return /^(?:http_429|http_408|http_5\d\d|request_failed|rate_limited|provider_quota_deferred|provider_token_headroom)$/.test(reason||'');
+}
+export function getAIStatus(){
+ const status=primary.getAIStatus(),backup=configuredFallback();
+ return backup?{...status,fallback:backup.getAIStatus()}:status;
+}
+export async function extractFreightAd(message,{apiKey,fetchImpl=fetch,onDeferred=()=>{}}={}){
+ let primaryDeferred=null;
+ const result=await primary.extractFreightAd(message,{apiKey,fetchImpl,onDeferred:reason=>{primaryDeferred=reason;}});
+ if(result||!primaryDeferred)return result;
+ const backup=failoverEligible(primaryDeferred.reason)&&configuredFallback();
+ if(!backup){onDeferred(primaryDeferred);return null;}
+ let backupDeferred=null;
+ const recovered=await backup.extractFreightAd(message,{fetchImpl,onDeferred:reason=>{backupDeferred=reason;}});
+ if(recovered){console.info('AI_FALLBACK_RESULT',JSON.stringify({provider:backup.getAIStatus().provider,publish:recovered.publish}));return recovered;}
+ onDeferred(backupDeferred&&backupDeferred.retryAfterMs<primaryDeferred.retryAfterMs?backupDeferred:primaryDeferred);
+ return null;
 }
