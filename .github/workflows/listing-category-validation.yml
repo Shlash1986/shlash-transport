@@ -15,4 +15,5 @@ jobs:
         with:
           node-version: '22'
       - run: node --check secondary-bot/listing-category-candidates.mjs
-      - run: node --test secondary-bot/listing-category-candidates.test.mjs
+      - run: node --check secondary-bot/index.js
+      - run: node --test secondary-bot/listing-category-candidates.test.mjs secondary-bot/light-vehicle-publisher.test.mjs secondary-bot/freight-shorthand.test.mjs secondary-bot/incident-regression.test.mjs secondary-bot/transit-route.test.mjs secondary-bot/nuweiba-contact.test.mjs
