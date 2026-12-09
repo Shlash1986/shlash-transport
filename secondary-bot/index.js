@@ -1,4 +1,4 @@
-import {createChannelGroupRelay,isRelayText,cleanFreightLinks,appendOfficialLinks} from './channel-group-relay.mjs';
+import {RELAY_GROUP,createChannelGroupRelay,isRelayText,cleanFreightLinks,appendOfficialLinks} from './channel-group-relay.mjs';
 import {socketLogger} from './safe-logging.mjs';
 import {createDeliveryStore,FREIGHT_RETENTION_MS} from './delivery-store.mjs';
 import {createHash} from 'node:crypto';
@@ -8,6 +8,7 @@ import {createPriorityMessageQueue} from './priority-queue.mjs';
 import {createBufferRecovery,definitelyUnsent} from './connection-recovery.mjs';
 import {createOfflineDrain} from './offline-drain.mjs';
 import {classifyListingCandidate} from './listing-category-candidates.mjs';
+import {createFreightGroupSignals} from './freight-group-signals.mjs';
 const ARABIC_DIGITS                        = { "٠":"0","١":"1","٢":"2","٣":"3","٤":"4","٥":"5","٦":"6","٧":"7","٨":"8","٩":"9","۰":"0","۱":"1","۲":"2","۳":"3","۴":"4","۵":"5","۶":"6","۷":"7","۸":"8","۹":"9" };
 function normalize(input=""){ return String(input).replace(/[A-Z]/g,c=>c.toLowerCase()).replace(/[٠-٩۰-۹]/g,d=>ARABIC_DIGITS[d]||d).replace(/[ـ\u064B-\u065F\u0670]/g,"").replace(/ی/g,"ي").replace(/ک/g,"ك").replace(/ہ/g,"ه").replace(/[إأآ]/g,"ا").replace(/ى/g,"ي").replace(/ؤ/g,"و").replace(/ئ/g,"ي").replace(/\s+/g," ").trim(); }
 const cityCountry = new Map               ();
@@ -1263,7 +1264,11 @@ async function connect(authDir=dir,candidate=false){
        if(process.env.BOT_LOG_LEVEL==='debug')console.log(fromChannel?'Channel message received':'Group message received',JSON.stringify({group:jid,id:sourceMessageId}));
        const originalText=getText(m.message);
        if(!originalText){messageDiagnostics.noText++;const kind=Object.keys(m.message).filter(k=>k!=='messageContextInfo').join(',').slice(0,100)||'empty';messageDiagnostics.unsupportedTypes[kind]=(messageDiagnostics.unsupportedTypes[kind]||0)+1;continue;}
-       if(!process.env.SUPABASE_URL||!process.env.SUPABASE_ANON_KEY||!process.env.TRUCKLINK_INGEST_TOKEN){completed=false;console.log('Publishing credentials missing');continue;}
+       if(freightGroupSignals&&jid===RELAY_GROUP&&!m.key?.fromMe&&stamp>=pilotSince&&stamp<=Date.now()+60000&&Date.now()<pilotUntil){
+         if(!pilotObservedGroup){pilotObservedGroup=true;console.info('FREIGHT_GROUP_SIGNALS_FIRST_GROUP_MESSAGE');}
+         try{freightGroupSignals.observe({m,jid,id:sourceMessageId,text:originalText,stamp});}catch{/* never block freight publishing */}
+        }
+        if(!process.env.SUPABASE_URL||!process.env.SUPABASE_ANON_KEY||!process.env.TRUCKLINK_INGEST_TOKEN){completed=false;console.log('Publishing credentials missing');continue;}
        retryKey=jid+':'+sourceMessageId;
        const previousRetry=deliveryStore.data.retries[retryKey];
        // Respect persisted AI cooldown even when a channel replays a message.
@@ -1395,6 +1400,17 @@ async function connect(authDir=dir,candidate=false){
  retryTimer=setTimeout(retryPending,30000);retryTimer.unref?.();
  channelReader=createChannelReader({sock,isActive:()=>activeSocket===sock&&status==='connected',ownChannels:ownChannelJids,onMessages:batch=>receiveMessages(batch,{ackDurable:true}),statePath:authDir+'/channel-reader.json'});
  // No automatic private replies. Own-channel copies go only to the owner's verified group.
+}
+const pilotSince=Date.now(), pilotUntil=Date.parse(process.env.FREIGHT_GROUP_SIGNALS_UNTIL||'');
+const pilotEnabled=process.env.FREIGHT_GROUP_SIGNALS==='1'&&pilotUntil>pilotSince&&pilotUntil-pilotSince<=72*60*60*1000&&!EXCLUDED_GROUPS.has(RELAY_GROUP);
+let pilotObservedGroup=false;
+let freightGroupSignals=pilotEnabled?createFreightGroupSignals({parse,groupId:RELAY_GROUP,since:pilotSince,until:pilotUntil}):null;
+if(freightGroupSignals){
+ console.info('FREIGHT_GROUP_SIGNALS_STARTED', JSON.stringify({scope:'official_group_only', expiresAt:new Date(pilotUntil).toISOString()}));
+ const report=()=>console.info('FREIGHT_GROUP_SIGNALS_V1',JSON.stringify(freightGroupSignals.snapshot()));
+ const timer=setInterval(report,12*60*60*1000);
+ timer.unref?.();
+ setTimeout(()=>{clearInterval(timer);report();freightGroupSignals=null;console.info('FREIGHT_GROUP_SIGNALS_ENDED');},pilotUntil-pilotSince).unref?.();
 }
 async function startBot(){
  if(!replacementDir){await connect();return;}
