@@ -8,6 +8,7 @@ import {createPriorityMessageQueue} from './priority-queue.mjs';
 import {createBufferRecovery,definitelyUnsent} from './connection-recovery.mjs';
 import {createOfflineDrain} from './offline-drain.mjs';
 import {classifyListingCandidate} from './listing-category-candidates.mjs';
+import {createFreightGroupSignals} from './freight-group-signals.mjs';
 const ARABIC_DIGITS                        = { "٠":"0","١":"1","٢":"2","٣":"3","٤":"4","٥":"5","٦":"6","٧":"7","٨":"8","٩":"9","۰":"0","۱":"1","۲":"2","۳":"3","۴":"4","۵":"5","۶":"6","۷":"7","۸":"8","۹":"9" };
 function normalize(input=""){ return String(input).replace(/[A-Z]/g,c=>c.toLowerCase()).replace(/[٠-٩۰-۹]/g,d=>ARABIC_DIGITS[d]||d).replace(/[ـ\u064B-\u065F\u0670]/g,"").replace(/ی/g,"ي").replace(/ک/g,"ك").replace(/ہ/g,"ه").replace(/[إأآ]/g,"ا").replace(/ى/g,"ي").replace(/ؤ/g,"و").replace(/ئ/g,"ي").replace(/\s+/g," ").trim(); }
 const cityCountry = new Map               ();
@@ -1263,7 +1264,10 @@ async function connect(authDir=dir,candidate=false){
        if(process.env.BOT_LOG_LEVEL==='debug')console.log(fromChannel?'Channel message received':'Group message received',JSON.stringify({group:jid,id:sourceMessageId}));
        const originalText=getText(m.message);
        if(!originalText){messageDiagnostics.noText++;const kind=Object.keys(m.message).filter(k=>k!=='messageContextInfo').join(',').slice(0,100)||'empty';messageDiagnostics.unsupportedTypes[kind]=(messageDiagnostics.unsupportedTypes[kind]||0)+1;continue;}
-       if(!process.env.SUPABASE_URL||!process.env.SUPABASE_ANON_KEY||!process.env.TRUCKLINK_INGEST_TOKEN){completed=false;console.log('Publishing credentials missing');continue;}
+       if(freightGroupSignals&&!fromChannel){
+         try{freightGroupSignals.observe({m,jid,id:sourceMessageId,text:originalText,stamp});}catch{/* never block freight publishing */}
+        }
+        if(!process.env.SUPABASE_URL||!process.env.SUPABASE_ANON_KEY||!process.env.TRUCKLINK_INGEST_TOKEN){completed=false;console.log('Publishing credentials missing');continue;}
        retryKey=jid+':'+sourceMessageId;
        const previousRetry=deliveryStore.data.retries[retryKey];
        // Respect persisted AI cooldown even when a channel replays a message.
@@ -1395,6 +1399,10 @@ async function connect(authDir=dir,candidate=false){
  retryTimer=setTimeout(retryPending,30000);retryTimer.unref?.();
  channelReader=createChannelReader({sock,isActive:()=>activeSocket===sock&&status==='connected',ownChannels:ownChannelJids,onMessages:batch=>receiveMessages(batch,{ackDurable:true}),statePath:authDir+'/channel-reader.json'});
  // No automatic private replies. Own-channel copies go only to the owner's verified group.
+}
+const freightGroupSignals=process.env.FREIGHT_GROUP_SIGNALS==='1'?createFreightGroupSignals({parse}):null;
+if(freightGroupSignals){
+ setInterval(()=>console.info('FREIGHT_GROUP_SIGNALS_V1',JSON.stringify(freightGroupSignals.snapshot())),12*60*60*1000).unref?.();
 }
 async function startBot(){
  if(!replacementDir){await connect();return;}
