@@ -13,21 +13,21 @@ const hubs=new Map(['دمشق','حلب','حمص','حماة','طرطوس','الل
 const types=new Map(['ستارة','براد','سطحة','فان','بيك أب','دينا','لوبد','شاحنة صغيرة 3.5 طن','شاحنة متوسطة 7.5 طن','شاحنة متوسطة 12 طن'].map(x=>[norm(x),x]));
 const city=(s)=>hubs.get(norm(s))||(norm(s)==='الشام'?'دمشق':null);
 const replyId=(m)=>{for(let i=0;m&&i<6;i++){const context=m.extendedTextMessage?.contextInfo||m.imageMessage?.contextInfo||m.videoMessage?.contextInfo||m.documentMessage?.contextInfo;if(context?.remoteJid)return null; if(context?.stanzaId)return context.stanzaId;m=m.ephemeralMessage?.message;}return null;};
-export function createFreightGroupSignals({parse, now=Date.now}){
+export function createFreightGroupSignals({parse, groupId, since=0, until=Infinity, now=Date.now}){
  const salt=randomBytes(32), seen=new Map(), byMessage=new Map(), entries=new Map();
  const key=(...v)=>createHmac('sha256',salt).update(JSON.stringify(v)).digest('hex');
  const save=(map,k,v)=>{map.set(k,v);if(map.size>MAX)map.delete(map.keys().next().value);};
- let lastSweep=0;
+ let lastSweep=0, observedMessages=0;
  function sweep(t){if(t-lastSweep<5*60000)return;lastSweep=t;for(const [k,v] of seen)if(t-v>TTL)seen.delete(k);for(const [k,v] of byMessage)if(t-v.at>TTL)byMessage.delete(k);for(const [k,v] of entries)if(t-v.first>TTL)entries.delete(k);}
  function observe({m,jid,id,text,stamp}){
   const t=now();
-  if(!jid?.endsWith('@g.us')||m.key?.fromMe||!Number.isFinite(stamp)||stamp>t+60000||stamp<t-TTL||!id||id.length>160)return;
+  if(!groupId?.endsWith('@g.us')||jid!==groupId||t>=until||stamp<since||m.key?.fromMe||!Number.isFinite(stamp)||stamp>t+60000||stamp<t-TTL||!id||id.length>160)return;
   const who=m.key?.participantAlt||m.key?.participant;
   if(!who||typeof who!=='string'||who.length>160)return;
   const body=norm(text); if(!body)return;
   const thread=key(jid,id), author=key(who); sweep(t);
   if(seen.has(thread))return;
-  save(seen,thread,t);
+  save(seen,thread,t); observedMessages++;
   const replied=replyId(m.message);
   if(replied&&typeof replied==='string'&&replied.length<=160){
    const ref=byMessage.get(key(jid,replied)), entry=ref&&entries.get(ref.entry);
@@ -66,7 +66,7 @@ export function createFreightGroupSignals({parse, now=Date.now}){
    const data=lanes.get(lane);data.authors.add(entry.author);data.count++;
   }
   const recurringRoutes=[...lanes].filter(([,v])=>v.authors.size>=3).sort((a,b)=>b[1].count-a[1].count||a[0].localeCompare(b[0])).slice(0,8).map(([route,v])=>({route,observations:v.count}));
-  return {windowHours:72,...totals,recurringRoutes};
+  return {windowHours:72,observedMessages,...totals,recurringRoutes};
  }
  return {observe,snapshot};
 }
