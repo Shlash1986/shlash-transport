@@ -92,3 +92,10 @@ test('own-channel polling recovers a new manual post after restart and retains c
  const retry=createChannelReader({sock:{subscribeNewsletterUpdates:async()=>({duration:300}),query:async()=>response},isActive:()=>true,ownChannels:()=>[],listChannels:async()=>[{id:RELAY_CHANNEL}],onMessages:async batch=>{received.push(...batch.messages);return true;},statePath:join(dir,'reader.json'),initialSince:BASE/1000,now:()=>clock,log:quiet});
  try{await retry.tick();assert.equal(received.length,0,'restart must retain the failed poll retry deadline');clock=BASE+240000;await retry.tick();assert.equal(received.length,1);assert.equal(received[0].message.conversation,'منشور يدوي جديد');}finally{retry.stop();await rm(dir,{recursive:true,force:true});}
 });
+
+test('scheduled directory post is never forwarded a second time to the official group',async()=>{
+ const {DIRECTORY_POST}=await import('./channel-directory-post.mjs');
+ const t=await setup();
+ try{assert.equal(await t.relay.accept(message('directory',DIRECTORY_POST)),false);await t.relay.drain();assert.equal(t.sent.length,0);}
+ finally{t.stop();}
+});

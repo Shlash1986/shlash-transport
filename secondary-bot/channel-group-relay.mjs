@@ -1,3 +1,4 @@
+import {isDirectoryPost} from './channel-directory-post.mjs';
 import {createHash} from 'node:crypto';
 import {createDeliveryStore,FREIGHT_RETENTION_MS} from './delivery-store.mjs';
 import {createChannelReader} from './channel-reader.mjs';
@@ -119,6 +120,7 @@ export async function createChannelGroupRelay({path,now=()=>Date.now(),log=conso
   if(!Number.isFinite(stamp)||stamp<Math.max(store.data.relaySince,now()-FREIGHT_RETENTION_MS)||stamp>now()+60000)return false;
   const text=messageText(message.message);
   if(!text){state.unsupported++;return false;}
+  if(isDirectoryPost(text))return false;
   const sourceId=String(message.key?.server_id||message.server_id||message.key?.id||'');
   if(!sourceId)return false;
   const accepted=await serial(async()=>{
