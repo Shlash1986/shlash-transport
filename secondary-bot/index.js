@@ -10,6 +10,7 @@ import {createOfflineDrain} from './offline-drain.mjs';
 import {classifyListingCandidate} from './listing-category-candidates.mjs';
 import {createFreightGroupSignals} from './freight-group-signals.mjs';
 import {createRegionalPublisher} from './regional-channel-publisher.mjs';
+import {createDirectoryPublisher,isDirectoryPost} from './channel-directory-post.mjs';
 const ARABIC_DIGITS                        = { "٠":"0","١":"1","٢":"2","٣":"3","٤":"4","٥":"5","٦":"6","٧":"7","٨":"8","٩":"9","۰":"0","۱":"1","۲":"2","۳":"3","۴":"4","۵":"5","۶":"6","۷":"7","۸":"8","۹":"9" };
 function normalize(input=""){ return String(input).replace(/[A-Z]/g,c=>c.toLowerCase()).replace(/[٠-٩۰-۹]/g,d=>ARABIC_DIGITS[d]||d).replace(/[ـ\u064B-\u065F\u0670]/g,"").replace(/ی/g,"ي").replace(/ک/g,"ك").replace(/ہ/g,"ه").replace(/[إأآ]/g,"ا").replace(/ى/g,"ي").replace(/ؤ/g,"و").replace(/ئ/g,"ي").replace(/\s+/g," ").trim(); }
 const cityCountry = new Map               ();
@@ -1054,6 +1055,15 @@ const regionalPublisher=createRegionalPublisher({
 });
 if(regionalPublisher.enabled)setInterval(()=>void regionalPublisher.tick(),15000).unref();
 const ownChannelJids=()=>[...primaryChannelIds(),...regionalPublisher.ownIds()];
+if(process.env.CHANNEL_DIRECTORY_POSTS==='1'){
+ const directoryPublisher=createDirectoryPublisher({
+  path:dir+'/channel-directory-post.json',group:RELAY_GROUP,
+  primary:()=>resolvedChannelJid===primaryChannelIds()[0]?resolvedChannelJid:'',
+  getSocket:()=>activeSocket,isCurrent:sock=>sock===activeSocket&&status==='connected'&&sock.ws?.isOpen!==false,
+  report:(area,detail)=>console.info('CHANNEL_DIRECTORY_V1',JSON.stringify({area,detail}))
+ });
+ setInterval(()=>void directoryPublisher.tick(),30000).unref();
+}
 
 const CHANNEL_BRAND_VERSION='easttrucks-20261010';
 let channelBrand={status:'pending',version:CHANNEL_BRAND_VERSION};
@@ -1261,7 +1271,7 @@ async function connect(authDir=dir,candidate=false){
      try{
        const jid=String(m.key?.remoteJid||'');
        if(ownChannelJids().includes(jid)){await groupRelay.accept(m).catch(error=>console.warn('Group relay event pending',String(error)));continue;}
-       if(jid.endsWith('@g.us')&&isRelayText(getText(m.message)))continue;
+       if(jid.endsWith('@g.us')){const groupText=getText(m.message);if(isRelayText(groupText)||isDirectoryPost(groupText))continue;}
        if(!acceptsFreightSource(jid,EXCLUDED_GROUPS,ownChannelJids()))continue;
        const fromChannel=isChannelJid(jid);
        if(fromChannel&&m.key?.fromMe)continue;
