@@ -38,7 +38,11 @@ export function createRegionalPublisher({mode,activationAt,invites,openStore,get
     const code=invites[area];
     const meta=await sock.newsletterMetadata('invite',code);
     const id=String(meta?.id??'');
-    const role=String(meta?.viewer_metadata?.role??'').toUpperCase();
+    let role=String(meta?.viewer_metadata?.role??'').toUpperCase();
+    if(ID.test(id)&&!reserved.has(id)&&!['OWNER','ADMIN'].includes(role)){
+     const accountMeta=await sock.newsletterMetadata('jid',id).catch(()=>null);
+     if(accountMeta?.id===id)role=String(accountMeta.viewer_metadata?.role??role).toUpperCase();
+    }
     const wrongInvite=Boolean(meta?.thread_metadata?.invite&&meta.thread_metadata.invite!==code);
     return {area,id,role,wrongInvite};
    }catch{return {area,id:'',role:'',wrongInvite:false};}

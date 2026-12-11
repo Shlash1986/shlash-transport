@@ -17,6 +17,7 @@ function fixture({mode='on',shared,metadata={},sendProblem}={}){
  const base='1@newsletter';
  const sock={
   newsletterMetadata:async(type,code)=>{
+   if(type==='jid')return {id:code};
    assert.equal(type,'invite');
    return metadata[code]??{id:(code==='G'?'2':'3')+'@newsletter',thread_metadata:{invite:code},viewer_metadata:{role:'OWNER'}};
   },
@@ -59,4 +60,11 @@ test('known-unsent retries with pacing; uncertain sends are not repeated after r
  a.go(31_000);await a.publisher.tick();assert.equal(a.sends.length,2);
  const b=fixture({sendProblem:'uncertain'});b.queue('one',parsed('مصر','قطر'));await b.publisher.tick();
  const c=fixture({shared:b.saved});c.queue('one',parsed('مصر','قطر'));await c.publisher.tick();assert.deepEqual(c.sends,[]);
+});
+
+test('role can come from the authenticated ID lookup when the invite response omits it',async()=>{
+ const out={},sent=[];const sock={newsletterMetadata:async(type,key)=>type==='invite'?{id:(key==='G'?'2':'3')+'@newsletter'}:{id:key,viewer_metadata:{role:'OWNER'}},sendMessage:async id=>{sent.push(id);return {key:{id:'ok'}};}};
+ const p=createRegionalPublisher({mode:'on',activationAt:'2026-12-11T00:00:00Z',now:()=>Date.parse('2026-12-11T14:00:00Z'),invites:{gulf:'G',regional:'R'},primaryIds:()=>['1@newsletter','1@newsletter'],isConnected:()=>true,getOutbox:()=>out,openStore:async()=>({data:{outbox:{}},put:async()=>{}})});
+ const at=Date.parse('2026-12-11T14:00:00Z');out.A={status:'receipt',messageId:'main',at,regionalPlan:p.plan(parsed('سوريا','قطر'),'example',at)};
+ p.bind(sock);await p.tick();assert.deepEqual(sent,['2@newsletter','3@newsletter']);
 });
