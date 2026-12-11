@@ -9,6 +9,7 @@ import {createBufferRecovery,definitelyUnsent} from './connection-recovery.mjs';
 import {createOfflineDrain} from './offline-drain.mjs';
 import {classifyListingCandidate} from './listing-category-candidates.mjs';
 import {createFreightGroupSignals} from './freight-group-signals.mjs';
+import {createRegionalPublisher} from './regional-channel-publisher.mjs';
 const ARABIC_DIGITS                        = { "٠":"0","١":"1","٢":"2","٣":"3","٤":"4","٥":"5","٦":"6","٧":"7","٨":"8","٩":"9","۰":"0","۱":"1","۲":"2","۳":"3","۴":"4","۵":"5","۶":"6","۷":"7","۸":"8","۹":"9" };
 function normalize(input=""){ return String(input).replace(/[A-Z]/g,c=>c.toLowerCase()).replace(/[٠-٩۰-۹]/g,d=>ARABIC_DIGITS[d]||d).replace(/[ـ\u064B-\u065F\u0670]/g,"").replace(/ی/g,"ي").replace(/ک/g,"ك").replace(/ہ/g,"ه").replace(/[إأآ]/g,"ا").replace(/ى/g,"ي").replace(/ؤ/g,"و").replace(/ئ/g,"ي").replace(/\s+/g," ").trim(); }
 const cityCountry = new Map               ();
@@ -942,7 +943,8 @@ function sendNumberedChannelAd(sock,channel,parsed,text,adId,sourceId){
    throw error;
   }
   if(!sent?.key?.id)throw new Error('Channel message ID missing; review required');
-  job={...job,status:'receipt',messageId:sent.key.id};
+  const regionalPlan=regionalPublisher.plan(parsed,channelText,job.at);
+  job={...job,status:'receipt',messageId:sent.key.id,...(regionalPlan?{regionalPlan}:{})};
   await deliveryStore.put('outbox',adId,job);
   await groupRelay.observeSent(channel,sent,channelText).catch(error=>console.warn('Group relay queue pending',String(error)));
   console.log('Channel publication sent',JSON.stringify({sourceId,messageId:sent.key.id,adId,ad_number:reference.ad_number}));
@@ -1041,7 +1043,17 @@ let monitoredGroupCount=null;
 function rememberMessage(m){if(!m.message)return;const k=String(m.key?.remoteJid||'')+':'+String(m.key?.id||'');recentMessages.set(k,{at:Number(m.messageTimestamp||Date.now()/1000)*1000,message:m.message});if(recentMessages.size>250)recentMessages.delete(recentMessages.keys().next().value);}
 
 const CHANNEL_INVITE='0029Vb88HmiK0IBl4La1aC1Q';
-const ownChannelJids=()=>['120363428757778414@newsletter',resolvedChannelJid,String(process.env.TARGET_CHANNEL_JID||'')];
+const primaryChannelIds=()=>['120363428757778414@newsletter',resolvedChannelJid,String(process.env.TARGET_CHANNEL_JID||'')];
+const regionalPublisher=createRegionalPublisher({
+ mode:process.env.REGIONAL_CHANNEL_MODE,activationAt:process.env.REGIONAL_CHANNEL_START_AT,
+ invites:{gulf:process.env.REGIONAL_CHANNEL_GULF_INVITE,regional:process.env.REGIONAL_CHANNEL_LEVANT_INVITE},
+ openStore:()=>createDeliveryStore(dir+'/regional-delivery-state.json'),
+ getOutbox:()=>deliveryStore.data.outbox,isConnected:sock=>activeSocket===sock&&status==='connected'&&sock.ws?.isOpen!==false,
+ primaryIds:primaryChannelIds,definitelyUnsent,
+ report:(event,area,detail)=>console.info('REGIONAL_CHANNEL_V1',JSON.stringify({event,area,detail}))
+});
+if(regionalPublisher.enabled)setInterval(()=>void regionalPublisher.tick(),15000).unref();
+const ownChannelJids=()=>[...primaryChannelIds(),...regionalPublisher.ownIds()];
 
 const CHANNEL_BRAND_VERSION='easttrucks-20261010';
 let channelBrand={status:'pending',version:CHANNEL_BRAND_VERSION};
@@ -1198,7 +1210,7 @@ async function connect(authDir=dir,candidate=false){
     if(recoveryTimer)clearTimeout(recoveryTimer);recoveryTimer=setTimeout(recoverBuffer,15000);recoveryTimer.unref?.();
     if(periodicGroupTimer)clearTimeout(periodicGroupTimer);periodicRefresh();
     if(retryTimer)clearTimeout(retryTimer);retryTimer=setTimeout(retryPending,30000);retryTimer.unref?.();
-    qr='';status='connected';lastDeliveryTick=Date.now();if(!replacementPhone||candidate)groupRelay.connect(sock,()=>activeSocket===sock&&status==='connected');channelReaderStatus=channelReader.state;channelReader.start();(async()=>{try{const metadata=await sock.newsletterMetadata('invite',CHANNEL_INVITE);resolvedChannelJid=String(metadata?.id||'');console.log('TruckLink channel resolved',Boolean(resolvedChannelJid));void syncChannelBrand(sock,metadata);await publishRequestedChannelPost(sock);}catch(err){console.error('Channel resolution pending',String(err));}})();void refreshJoinedGroups(sock,true);}
+    qr='';status='connected';lastDeliveryTick=Date.now();if(!replacementPhone||candidate)groupRelay.connect(sock,()=>activeSocket===sock&&status==='connected');channelReaderStatus=channelReader.state;channelReader.start();(async()=>{try{const metadata=await sock.newsletterMetadata('invite',CHANNEL_INVITE);resolvedChannelJid=String(metadata?.id||'');console.log('TruckLink channel resolved',Boolean(resolvedChannelJid));regionalPublisher.bind(sock);void regionalPublisher.tick();void syncChannelBrand(sock,metadata);await publishRequestedChannelPost(sock);}catch(err){console.error('Channel resolution pending',String(err));}})();void refreshJoinedGroups(sock,true);}
    if(connection==='close'){
     drain.stop();if(drainTimer)clearTimeout(drainTimer);
     if(recoveryTimer)clearTimeout(recoveryTimer);
