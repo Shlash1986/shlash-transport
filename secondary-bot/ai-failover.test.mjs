@@ -44,3 +44,33 @@ test('401 does not switch providers or discard deferred intake',async()=>{
  await ai.extractFreightAd(freight,{onDeferred:v=>deferred=v,fetchImpl:async()=>{calls++;return {ok:false,status:401};}});
  assert.equal(calls,1);assert.equal(deferred.reason,'http_401');
 });
+
+test('OpenAI 429 honors exhausted request reset without Retry-After',async()=>{
+ const ai=await runtime({AI_PROVIDER:'openai',AI_FALLBACK_PROVIDER:''});
+ let calls=0,deferred;
+ const fetchImpl=async()=>{calls++;return {ok:false,status:429,headers:new Headers({'x-ratelimit-remaining-requests':'0','x-ratelimit-reset-requests':'6m0s'})};};
+ assert.equal(await ai.extractFreightAd(freight,{fetchImpl,onDeferred:v=>deferred=v}),null);
+ assert(deferred.retryAfterMs>=360000);
+ await ai.extractFreightAd('مطلوب شاحنة من دمشق إلى بغداد',{fetchImpl,onDeferred:v=>deferred=v});
+ assert.equal(calls,1);
+});
+test('successful OpenAI fallback honors exhausted project token reset immediately',async()=>{
+ const ai=await runtime();
+ let primary=0,backup=0,deferred;
+ const fetchImpl=async url=>{
+  if(url.includes('groq')){primary++;return {ok:false,status:429,headers:new Headers({'retry-after':'600'})};}
+  backup++;return {...success(),headers:new Headers({'x-ratelimit-remaining-project-tokens':'0','x-ratelimit-reset-project-tokens':'5m'})};
+ };
+ assert.deepEqual(await ai.extractFreightAd(freight,{fetchImpl}),value);
+ assert.equal(await ai.extractFreightAd('مطلوب شاحنة من دمشق إلى بغداد',{fetchImpl,onDeferred:v=>deferred=v}),null);
+ assert.equal(primary,1);assert.equal(backup,1);
+ assert.equal(deferred.reason,'provider_quota_deferred');
+ assert(deferred.retryAfterMs>299000);
+});
+test('positive or invalid OpenAI quota headers do not impose an extra cooldown',async()=>{
+ const ai=await runtime({AI_PROVIDER:'openai',AI_FALLBACK_PROVIDER:''});let calls=0;
+ const fetchImpl=async()=>{calls++;return {...success(),headers:new Headers({'x-ratelimit-remaining-tokens':'1','x-ratelimit-reset-tokens':'6m','x-ratelimit-remaining-project-tokens':'','x-ratelimit-reset-project-tokens':'5m'})};};
+ assert.deepEqual(await ai.extractFreightAd(freight,{fetchImpl}),value);
+ assert.deepEqual(await ai.extractFreightAd('مطلوب شاحنة من دمشق إلى بغداد',{fetchImpl}),value);
+ assert.equal(calls,2);
+});
