@@ -43,8 +43,11 @@ function durationMs(value){
  return [...t.matchAll(/(\d+(?:\.\d+)?)(ms|s|m|h|d)/g)].reduce((sum,m)=>sum+Number(m[1])*units[m[2]],0);
 }
 function quotaResetMs(headers,provider){
- if(provider!=='groq')return 0;
- return Math.max(0,...['requests','tokens'].map(kind=>{
+ if(provider!=='groq'&&provider!=='openai')return 0;
+ // OpenAI can also enforce a separate project-token quota. Honor only
+ // exhausted limits, keeping the other provider's independent runtime free.
+ const kinds=provider==='openai'?['requests','tokens','project-tokens']:['requests','tokens'];
+ return Math.max(0,...kinds.map(kind=>{
   const remaining=headers?.get?.('x-ratelimit-remaining-'+kind);
   return String(remaining??'').trim()!==''&&Number(remaining)===0?durationMs(headers?.get?.('x-ratelimit-reset-'+kind)):0;
  }));

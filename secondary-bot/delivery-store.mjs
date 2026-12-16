@@ -42,57 +42,78 @@ export async function createDeliveryStore(path,now=()=>Date.now()){
   }catch(error){if(error.code!=='ENOENT')throw error;}
  }
  let writes=Promise.resolve();
- function save(){
-  if(!path)return Promise.resolve();
-  const task=writes.then(async()=>{
-   const bytes=await compress(JSON.stringify(data),{level:constants.Z_BEST_SPEED});
-   try{
-    await writeFile(path+'.tmp',bytes,{mode:0o600});
-    await rename(path+'.tmp',path);
-   }catch(error){
-    await rm(path+'.tmp',{force:true}).catch(()=>{});
-    // A full volume must not erase the last durable inbox/outbox snapshot.
-    // Fail the write so channel intake does not acknowledge the checkpoint.
-    throw error;
-   }
-  });
+ const buckets=['processed','freight','retries','outbox'];
+ function serialize(operation){
+  const task=writes.then(operation);
   writes=task.catch(()=>{});return task;
  }
- function prune(){
+ async function persist(snapshot){
+  if(!path)return;
+  const bytes=await compress(JSON.stringify(snapshot),{level:constants.Z_BEST_SPEED});
+  try{
+   await writeFile(path+'.tmp',bytes,{mode:0o600});
+   await rename(path+'.tmp',path);
+  }catch(error){
+   await rm(path+'.tmp',{force:true}).catch(()=>{});
+   throw error;
+  }
+ }
+ function copyState(){
+  return {...data,...Object.fromEntries(buckets.map(bucket=>[bucket,{...data[bucket]}]))};
+ }
+ function save(){return serialize(()=>persist(data));}
+ function prune(snapshot){
   const stamp=now();
   let changed=false;
-  for(const bucket of ['processed','freight','retries','outbox']){
-   for(const [key,value] of Object.entries(data[bucket])){
+  for(const bucket of buckets){
+   for(const [key,value] of Object.entries(snapshot[bucket])){
     const at=bucket==='retries' ? Number(value.message?.messageTimestamp)*1000 :
      bucket==='outbox' ? value.at : value;
     if(!(Number(at)>stamp-FREIGHT_RETENTION_MS)){
-     delete data[bucket][key];
+     delete snapshot[bucket][key];
      changed=true;
     }
    }
   }
   return changed;
  }
- let cleanupPending=false;
+ // Publish the in-memory state only after its snapshot is durably replaced.
+ // In particular a failed sending write must not become an uncertain send,
+ // and a failed intake write must not look like a durable duplicate.
+ function mutate(operation){
+  return serialize(async()=>{
+   const snapshot=copyState();
+   const value=operation(snapshot);
+   await persist(snapshot);
+   Object.assign(data,snapshot);
+   return value;
+  });
+ }
  async function cleanup(){
-  cleanupPending=prune()||cleanupPending;
-  if(cleanupPending){
-   try{await save();cleanupPending=false;}
-   catch(error){console.warn('Delivery cleanup pending',error.code||error.message);}
-  }
+  try{
+   await serialize(async()=>{
+    const snapshot=copyState();
+    if(prune(snapshot)){
+     await persist(snapshot);
+     Object.assign(data,snapshot);
+    }
+   });
+  }catch(error){console.warn('Delivery cleanup pending',error.code||error.message);}
  }
  if(path){
   await cleanup();
   setInterval(()=>{void cleanup();},CLEANUP_INTERVAL_MS).unref();
  }
  return {data,save,
-  async put(bucket,key,value){
-   if(bucket==='outbox'&&(value.status==='sent'||value.status==='expired')){
-    value={...value,completedAt:data.outbox[key]?.completedAt??now()};
-   }
-   data[bucket][key]=value;prune();await save();return value;
+  put(bucket,key,value){
+   return mutate(snapshot=>{
+    if(bucket==='outbox'&&(value.status==='sent'||value.status==='expired')){
+     value={...value,completedAt:snapshot.outbox[key]?.completedAt??now()};
+    }
+    snapshot[bucket][key]=value;prune(snapshot);return value;
+   });
   },
-  async remove(bucket,key){delete data[bucket][key];await save();},
+  remove(bucket,key){return mutate(snapshot=>{delete snapshot[bucket][key];});},
   stats(){const jobs=Object.values(data.outbox);return {pendingIngest:Object.keys(data.retries).length,pendingChannel:jobs.filter(j=>j.status==='pending'||j.status==='receipt').length,uncertainChannel:jobs.filter(j=>j.status==='sending').length,failedChannel:jobs.filter(j=>j.status==='expired').length};}
  };
 }
