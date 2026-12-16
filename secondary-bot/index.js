@@ -699,6 +699,17 @@ function plainDispatchRoute(raw){
  if(!from||!to||!from.country||!to.country||/غير محدد|[\/]/u.test(from.city+' '+to.city)||from.city===to.city&&from.country===to.country)return null;
  return {from_city:from.city,from_country:from.country,to_city:to.city,to_country:to.country};
 }
+function retryReady(job,raw,now=Date.now()){
+ if(!job || !Number.isFinite(Number(job.next)) || Number(job.next)<=now)return true;
+ // Legacy jobs may benefit from a new parser once. A fresh deferral
+ // means the current parser already tried all parts of this message.
+ return !!(job.aiDeferred && !job.parserChecked && readyPlainDispatch(raw));
+}
+function aiRetryDeadline(job,delay,now=Date.now()){
+ const wait=Number(delay);
+ const next=now+Math.max(30000,Number.isFinite(wait)?wait:60000)+Math.floor(Math.random()*5000);
+ return job?.aiDeferred && Number.isFinite(Number(job.next))?Math.max(next,Number(job.next)):next;
+}
 function readyPlainDispatch(raw){
  const rt=plainDispatchRoute(raw);
  const parsed=parse(raw);
@@ -1294,7 +1305,7 @@ async function connect(authDir=dir,candidate=false){
        retryKey=jid+':'+sourceMessageId;
        const previousRetry=deliveryStore.data.retries[retryKey];
        // Respect persisted AI cooldown even when a channel replays a message.
-       if(previousRetry?.aiDeferred&&Number(previousRetry.next)>Date.now()&&!readyPlainDispatch(originalText)){
+       if(previousRetry?.aiDeferred&&!retryReady(previousRetry,originalText)){
         completed=false;messageCompleted=false;continue;
        }
        await deliveryStore.put('retries',retryKey,{message:{key:m.key,messageTimestamp:Number(m.messageTimestamp||Date.now()/1000),message:{conversation:originalText}},attempts:(previousRetry?.attempts||0)+1,next:Date.now()+Math.min(900000,30000*2**Math.min(previousRetry?.attempts||0,5))});
@@ -1326,7 +1337,7 @@ async function connect(authDir=dir,candidate=false){
          const ai=await extractFreightAd(text,{onDeferred:reason=>{deferred=reason;}});
          if(deferred){
            completed=false;messageCompleted=false;
-           await deliveryStore.put('retries',retryKey,{...deliveryStore.data.retries[retryKey],aiDeferred:true,next:Date.now()+Math.max(30000,deferred.retryAfterMs)+Math.floor(Math.random()*5000)});
+           await deliveryStore.put('retries',retryKey,{...deliveryStore.data.retries[retryKey],aiDeferred:true,parserChecked:true,next:aiRetryDeadline(deliveryStore.data.retries[retryKey],deferred.retryAfterMs)});
            console.log('AI freight deferred',JSON.stringify({id:messageId,priority:['regional','gcc','other'][freightPriority(text)],reason:deferred.reason}));
            continue;
          }
@@ -1402,7 +1413,7 @@ async function connect(authDir=dir,candidate=false){
  const retryPending=async()=>{
   try{
    if(activeSocket===sock&&status==='connected'){
-    const due=Object.entries(deliveryStore.data.retries).filter(([,job])=>job.next<=Date.now()||job.aiDeferred&&readyPlainDispatch(getText(job.message?.message))).sort(([,a],[,b])=>deliveryPriority(getText(a.message.message),Number(a.message.messageTimestamp)*1000)-deliveryPriority(getText(b.message.message),Number(b.message.messageTimestamp)*1000)||Number(a.next)-Number(b.next)).slice(0,20);
+    const due=Object.entries(deliveryStore.data.retries).filter(([,job])=>retryReady(job,getText(job.message?.message))).sort(([,a],[,b])=>deliveryPriority(getText(a.message.message),Number(a.message.messageTimestamp)*1000)-deliveryPriority(getText(b.message.message),Number(b.message.messageTimestamp)*1000)||Number(a.next)-Number(b.next)).slice(0,20);
     for(const [key,job] of due){
      if(Date.now()-Number(job.message.messageTimestamp)*1000>=FREIGHT_RETENTION_MS){await deliveryStore.remove('retries',key);console.warn('Ingest retry expired',key);continue;}
      await enqueueMessages({type:'notify',messages:[job.message]});
