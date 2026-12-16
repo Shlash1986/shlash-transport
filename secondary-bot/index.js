@@ -7,6 +7,8 @@ import {extractFreightAd,getAIStatus,isFreightCandidate} from './ai-runtime.mjs'
 import {createPriorityMessageQueue} from './priority-queue.mjs';
 import {createBufferRecovery,definitelyUnsent} from './connection-recovery.mjs';
 import {createOfflineDrain} from './offline-drain.mjs';
+import {createPublisherAuthState} from './publisher-auth-state.mjs';
+const publisherAuthState=createPublisherAuthState(useMultiFileAuthState,{onFailure:()=>console.error('Publisher credential write failed; retry pending')});
 import {classifyListingCandidate} from './listing-category-candidates.mjs';
 import {createFreightGroupSignals} from './freight-group-signals.mjs';
 import {createRegionalPublisher} from './regional-channel-publisher.mjs';
@@ -1193,7 +1195,7 @@ async function publishRequestedChannelPost(sock){
 
 async function connect(authDir=dir,candidate=false){
  if(reconnectTimers.has(authDir)){clearTimeout(reconnectTimers.get(authDir));reconnectTimers.delete(authDir);}
- const {state,saveCreds}=await useMultiFileAuthState(authDir);
+ const {state,saveCreds}=await publisherAuthState.open(authDir);
  const version=await resolveWaVersion();
  console.log('WA_PROTOCOL_VERSION',version?version.join('.'):'bundled');
  const sock=makeWASocket({...(version?{version}:{}),logger:socketLogger,auth:state,printQRInTerminal:false,markOnlineOnConnect:false,syncFullHistory:false,shouldSyncHistoryMessage:()=>false,getMessage:async(key)=>{const entry=recentMessages.get(String(key?.remoteJid||'')+':'+String(key?.id||''));return entry&&isRecent(entry.at)?entry.message:undefined;}});
