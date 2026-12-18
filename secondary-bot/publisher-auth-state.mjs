@@ -22,7 +22,20 @@ export function createPublisherAuthState(loadAuthState,{onFailure=()=>{}}={}){
     }
     const {state,saveCreds}=await loadAuthState(authDir);
     if(slot.generation!==generation)throw new Error('Superseded auth state read');
-    return {state,saveCreds(){
+    // Signal sessions and sender keys also share the same directory. Drain
+    // operations accepted by the previous socket before loading a new one,
+    // and reject late operations rather than silently writing stale keys.
+    function runKeyOperation(operation){
+     if(slot.generation!==generation)return Promise.reject(new Error('Superseded publisher auth key operation'));
+     return queue(slot,operation);
+    }
+    const keys=state.keys;
+    const guardedState=keys?{...state,keys:{
+     ...keys,
+     get(...args){return runKeyOperation(()=>keys.get(...args));},
+     set(...args){return runKeyOperation(()=>keys.set(...args));}
+    }}:state;
+    return {state:guardedState,saveCreds(){
      if(slot.generation!==generation)return Promise.resolve();
      // EventEmitter does not await listeners; consume rejection here, remember
      // the original writer, and keep later credential events actionable.

@@ -50,3 +50,48 @@ test('successful later write clears previous failure; no duplicate save on recon
 test('connect uses the ordered loader and handles credential events with its writer',()=>{
  assert(ordered);assert.match(source,/sock\.ev\.on\('creds\.update',saveCreds\)/);
 });
+
+test('reconnect drains accepted Signal key writes before loading the new socket',async()=>{
+ const events=[],g=gate();let generation=0;
+ const manager=await makeLoader(async()=>{
+  const id=++generation;events.push('read'+id);
+  return {state:{keys:{async get(){return {};},async set(){events.push('write'+id);await g.promise;events.push('done'+id);}}},saveCreds:async()=>{}};
+ });
+ const old=await manager.open('a');
+ const writing=old.state.keys.set({session:{synthetic:{}}});
+ await Promise.resolve();
+ const next=manager.open('a');
+ await Promise.resolve();await Promise.resolve();
+ const before=[...events];g.release();
+ await Promise.all([writing,next]);
+ assert.deepEqual(before,['read1','write1']);
+ assert.deepEqual(events,['read1','write1','done1','read2']);
+});
+test('superseded sockets cannot read or overwrite the new generation Signal keys',async()=>{
+ const events=[];let generation=0;
+ const manager=await makeLoader(async()=>{
+  const id=++generation;
+  return {state:{keys:{async get(){events.push('get'+id);return {synthetic:id};},async set(){events.push('set'+id);}}},saveCreds:async()=>{}};
+ });
+ const old=await manager.open('a');
+ const fresh=await manager.open('a');
+ await assert.rejects(old.state.keys.get('session',['synthetic']),/Superseded publisher auth key operation/);
+ await assert.rejects(old.state.keys.set({session:{synthetic:null}}),/Superseded publisher auth key operation/);
+ assert.deepEqual(await fresh.state.keys.get('session',['synthetic']),{synthetic:2});
+ await fresh.state.keys.set({session:{synthetic:{}}});
+ assert.deepEqual(events,['get2','set2']);
+});
+test('a failed Signal key operation propagates without blocking later auth operations or other directories',async()=>{
+ const g=gate(),events=[];
+ const manager=await makeLoader(async dir=>({state:{keys:{async get(){return {synthetic:dir};},async set(data){events.push(dir);if(data.fail){await g.promise;throw Error('synthetic write failure');}}}},saveCreds:async()=>{}}));
+ const a=await manager.open('a'),b=await manager.open('b');
+ const failure=a.state.keys.set({fail:true});
+ const rejected=assert.rejects(failure,/synthetic write failure/);
+ await b.state.keys.set({});
+ assert.deepEqual(events,['a','b']);
+ g.release();await rejected;
+ await a.state.keys.set({});
+ assert.deepEqual(await a.state.keys.get('session',['synthetic']),{synthetic:'a'});
+ await manager.open('a');
+ assert.deepEqual(events,['a','b','a']);
+});
