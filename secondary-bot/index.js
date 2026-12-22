@@ -148,6 +148,9 @@ add("تونس",["تونس العاصمة","صفاقس","سوسة","بنزرت","
 const auditedPlaceAliases=new Map();
 const auditedPlaceGroups=[["السعودية",[["الدمام","دمام","Dammam"],["ميناء الدمام","ميناء الملك عبد العزيز بالدمام"],["الرياض","رياض","Riyadh"],["جدة","Jeddah"],["ميناء جدة","ميناء جده"],["المدينة المنورة","المدينه المنوره"],["عسفان"],["ميناء جازان","ميناء جيزان"],["طبرجل"],["الدرعية","الدرعيه"],["جدة الخمرة","الخمره","الخمرة"],["ينبع","Yanbu"],["ساجر"],["ضباء","ضبا"],["رابغ","Rabigh"],["تيماء"],["حوطة بني تميم"],["السليل","سليل"],["الجموم"],["القدية","القديه"],["حرض السعودية"],["الجبيل","جبيل السعودية","الجبيل السعودية"]]],["سوريا",[["مرفأ اللاذقية","مرفا اللاذقية","مرفه الاذقيه","مرفا الاذقيه"],["اللاذقية","لادقيه"],["ساحة التبادل اليعربية","ساحه تبادل اليعربيه","ساحة التبادل - اليعربية"],["الحسكة","الحسكه"],["الرقة","الرقه"],["خان شيخون"],["سلقين"],["معمل طرطوس"]]],["مصر",[["الفرافرة","الفرافره"],["توشكى","توشكي"],["القاهرة","القاهره"],["العاشر من رمضان","العاشر"],["المنصورة","المنصوره"],["شرق العوينات"],["الإسكندرية","اسكندرية"],["سفاجا","سفاجه"]]],["الأردن",[["جسر الملك حسين"]]],["العراق",[["طريبيل","طربيل"],["طويريج","طواريج"]]],["السودان",[["أم درمان","امدرمان","أمدرمان"]]],["لبنان",[["جبيل","جبيل لبنان","جبيل اللبنانية"]]],["الكويت",[["الكويت","كويت"]]]];
 for(const [country,places] of auditedPlaceGroups)for(const names of places)for(const name of names){cityCountry.set(normalize(name),country);auditedPlaceAliases.set(normalize(name),names[0]);}
+// Verified place names and spelling, not guesses from phone/group.
+for(const [country,canonical,names] of [["سوريا","معرة مصرين",["معرت مصرين","معرة مصرين","معره مصرين"]],["مصر","بنها",["بنها"]],["مصر","برج العرب",["برج العرب","برج العرب الجديدة"]]])for(const name of names){cityCountry.set(normalize(name),country);auditedPlaceAliases.set(normalize(name),name==="برج العرب الجديدة"?name:canonical);}
+
 add("السعودية",["القصيم بريدة","القصيم بريده"]);
 trailers.unshift([/(?:^|[^\p{L}])ستارا(?=$|[^\p{L}])/u,"ستارة"]);
 function placeBoundary(text,index){
@@ -255,7 +258,7 @@ function explicitRoute(text){
   if(!match)continue;
   const origin=match[1].replace(/^(?:الساحة|الساحه)\s+في\s+/u,'').replace(/\s+ساحة$/u,'');
   const from=explicitEndpoint(origin);
-  const destination=match[2].split(/\s+(?:الحمولة|الحموله|حمولة|حموله|وزن|الوزن|للتواصل|رقم|هاتف|تحميل|ذهاب|طريق|عبر|ترانزيت|ساحة|ساحه|الجاهز|جاهز|يتواصل|يتوصل|ملاحظه|ملاحظة|مخازن|مخزن|تخريج|تواصل|المازوت)(?=\s|:|$)|[،,;]|\s+(?=[+\d])/u)[0].trim();
+  const destination=match[2].split(/\s+(?:الحمولة|الحموله|حمولة|حموله|وزن|الوزن|للتواصل|رقم|هاتف|تحميل|ذهاب|الاجار|الايجار|اجار|ايجار|التخليص|تخليص|السعر|الدفع|طريق|عبر|ترانزيت|ساحة|ساحه|الجاهز|جاهز|يتواصل|يتوصل|ملاحظه|ملاحظة|مخازن|مخزن|تخريج|تواصل|المازوت)(?=\s|:|$)|[،,;]|\s+(?=[+\d])/u)[0].trim();
   const to=explicitEndpoint(destination);
   if(from&&to)routes.push({from_city:from.city,from_country:from.country,to_city:to.city,to_country:to.country});
  }
@@ -266,8 +269,8 @@ function labeledRoute(text){
  const fields={from:[],to:[]};
  for(const raw of String(text||'').split(/[\r\n]+/u)){
   const line=normalize(raw.replace(/[\p{S}\uFE0F*]/gu,' '));
-  const m=line.match(/^(?:(?:مكان|موقع)\s+)?(التحميل|تحميل|التنزيل|تنزيل|التفريغ|تفريغ)\s*[:：-]\s*(.+)$/u);
-  if(m)fields[/تحميل/u.test(m[1])?'from':'to'].push(explicitEndpoint(m[2]));
+  const m=line.match(/^(?:(?:مكان|موقع)\s+)?(التحميل|تحميل|التنزيل|تنزيل|التفريغ|تفريغ|من|الى|الي)\s*[:：-]\s*(.+)$/u);
+  if(m)fields[/(?:تحميل|^من$)/u.test(m[1])?'from':'to'].push(explicitEndpoint(m[2]));
  }
  const present=fields.from.length||fields.to.length;
  if(!present)return undefined;
@@ -407,6 +410,28 @@ function yarubiyahTransitRoute(raw){
  if(!from||from.country!=='سوريا'||!to||to.country!=='العراق'||to.city==='غير محددة')return null;
  return {from_city:from.city,from_country:from.country,to_city:to.city,to_country:to.country};
 }
+// EASTTRUCKS_ROUTE_AUDIT_20261222: destination-first plain dispatch; only one known origin and destination.
+function destinationFirstDispatchRoute(raw){
+ const text=String(raw||'');
+ if(/للبيع|للإيجار|للايجار|شراء|ارجاع|إرجاع|اعادة|إعادة|الفارغ/iu.test(text))return undefined;
+ const origins=[],destinations=[];let sawDestination=false;
+ for(const rawLine of text.split(/[\r\n]+/u)){
+  const line=normalize(rawLine.replace(/[\p{S}\uFE0F*_]/gu,' ')).replace(/^[\s،.:;-]+|[\s،.:;-]+$/gu,'');
+  const to=line.match(/^مطلوب\s+(?:\d+\s+)?(?:براد(?:ين|ات)?|سطح(?:ة|ه|تين)|شاحن(?:ة|ه|ات))\s+(?:(?:الى|الي|على|علي|ع)\s+)?([\p{L}\s-]+)$/u);
+  if(to){sawDestination=true;const e=explicitEndpoint(to[1]);destinations.push(e&&e.city!=='غير محددة'?e:null);}
+  const from=line.match(/^(?:تحميل\s+(?:[\p{L}\s-]{1,30}\s+)?)?من\s+(.+)$/u);
+  if(from){
+   const value=from[1].split(/\s+(?:للتواصل|التواصل|رقم|هاتف|واتساب)(?=\s|:|$)|[،,.;]|\s+(?=[+\d])/u)[0].trim();
+   const e=explicitEndpoint(value);origins.push(e&&e.city!=='غير محددة'?e:null);
+  }
+ }
+ if(!sawDestination)return undefined;
+ if(origins.length!==1||destinations.length!==1||!origins[0]||!destinations[0])return null;
+ const [from]=origins,[to]=destinations;
+ if(from.country===to.country&&from.city===to.city)return null;
+ return {from_city:from.city,from_country:from.country,to_city:to.city,to_country:to.country};
+}
+
 function route(text){
  const border=yarubiyahTransitRoute(text);if(border!==undefined)return border;
  const reversed=reversedFreightRoute(text);if(reversed!==undefined)return reversed;
@@ -416,6 +441,7 @@ function route(text){
  const repeated=repeatedOriginRoute(text);if(repeated)return repeated;
  const multiple=multiDestinationRoute(text);if(multiple)return multiple;
  const explicit=explicitRoute(text);if(explicit)return explicit;
+ const reverseDispatch=destinationFirstDispatchRoute(text);if(reverseDispatch!==undefined)return reverseDispatch;
  const dispatch=dispatchRoute(text);if(dispatch)return dispatch;
  // A Safaga ferry/transit mention alone is not a delivery endpoint.
  if(/(?:^|[^\p{L}])(?:طريق|ط|عبر|ترصيص|ترانزيت|عن طريق)\s+(?:ميناء\s+)?سفاج[اه](?=$|[^\p{L}])/u.test(geographyText(text)))return null;
@@ -1321,7 +1347,10 @@ async function connect(authDir=dir,candidate=false){
        if(isRecent(deliveryStore.data.processed[cacheKey]))continue;
        freightKey=null;
        try{
-       const preliminary=parse(text,senderPhone);
+       const candidateContact=phone(text)||senderPhone||contactFromJid(sender);
+        const rejectedKey=candidateContact?"reject:"+createHash("sha256").update(JSON.stringify([normalize(text),candidateContact])).digest("hex"):null;
+        if(rejectedKey&&isRecent(deliveryStore.data.freight[rejectedKey])){messageDiagnostics.duplicate++;await markProcessed(cacheKey);console.info("EASTTRUCKS_DUPLICATE_REJECTION_SKIPPED");continue;}
+        const preliminary=parse(text,senderPhone);
        const category=classifyListingCandidate(text);
        if(category){
         const label=category.opportunity_type||category.service_type||category.kind;
@@ -1366,7 +1395,7 @@ async function connect(authDir=dir,candidate=false){
        const outcome=JSON.parse(result);
        console.log('Freight ingest result',JSON.stringify({id:messageId,...outcome}));
        const adId=outcome.published_load_id||outcome.published_truck_id;
-       if(!shouldPublish||(outcome.duplicate===true&&!adId)){await markProcessed(cacheKey);continue;}
+       if(!shouldPublish||(outcome.duplicate===true&&!adId)){if(!shouldPublish&&rejectedKey&&outcome.ok===true)await deliveryStore.put('freight',rejectedKey,Date.now());await markProcessed(cacheKey);continue;}
        if(outcome.published!==true&&!adId){console.warn('Freight rejected by server',JSON.stringify({id:messageId,reason:outcome.reason||'not_published'}));await markProcessed(cacheKey);continue;}
        if(!adId)throw new Error('Ingest success missing advertisement ID');
        const channel=String(resolvedChannelJid||process.env.TARGET_CHANNEL_JID||'');
