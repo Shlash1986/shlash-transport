@@ -74,3 +74,23 @@ test('positive or invalid OpenAI quota headers do not impose an extra cooldown',
  assert.deepEqual(await ai.extractFreightAd('مطلوب شاحنة من دمشق إلى بغداد',{fetchImpl}),value);
  assert.equal(calls,2);
 });
+
+test('saturated providers skip repeated queue work but preserve cache, expiry and other jobs',async()=>{
+ const ai=await runtime();
+ const job=text=>({aiDeferred:true,singleAI:true,parserChecked:true,message:{message:{conversation:text}}});
+ let calls=0;
+ const options={fetchImpl:async()=>{calls++;return success();}};
+ await ai.extractFreightAd(freight,options);
+ await ai.extractFreightAd(freight+' تفاح',options);
+ assert.equal(ai.canRetryAI(job(freight+' عنب')),true);
+ await ai.extractFreightAd(freight+' موز',options);
+ const pending=job(freight+' عنب');
+ assert.equal(Array.from({length:200},()=>pending).filter(j=>ai.canRetryAI(j)).length,0);
+ assert.equal(ai.canRetryAI(job(freight)),true);
+ assert.equal(ai.canRetryAI(job(freight+' موز')),true);
+ assert.equal(ai.canRetryAI({...pending,singleAI:false}),true);
+ assert.equal(ai.canRetryAI({...pending,parserChecked:false}),true);
+ assert.equal(ai.canRetryAI({}),true);
+ assert.equal(ai.canRetryAI(pending,Date.now()+61000),true);
+ assert.equal(calls,3);
+});

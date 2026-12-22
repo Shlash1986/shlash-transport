@@ -3,7 +3,7 @@ import {socketLogger} from './safe-logging.mjs';
 import {createDeliveryStore,FREIGHT_RETENTION_MS} from './delivery-store.mjs';
 import {createHash} from 'node:crypto';
 import {createChannelReader,acceptsFreightSource,isChannelJid,channelMessageId} from './channel-reader.mjs';
-import {extractFreightAd,getAIStatus,isFreightCandidate} from './ai-runtime.mjs';
+import {canRetryAI,extractFreightAd,getAIStatus,isFreightCandidate} from './ai-runtime.mjs';
 import {createPriorityMessageQueue} from './priority-queue.mjs';
 import {createBufferRecovery,definitelyUnsent} from './connection-recovery.mjs';
 import {createOfflineDrain} from './offline-drain.mjs';
@@ -1368,7 +1368,7 @@ async function connect(authDir=dir,candidate=false){
          const ai=await extractFreightAd(text,{onDeferred:reason=>{deferred=reason;}});
          if(deferred){
            completed=false;messageCompleted=false;
-           await deliveryStore.put('retries',retryKey,{...deliveryStore.data.retries[retryKey],aiDeferred:true,parserChecked:true,next:aiRetryDeadline(deliveryStore.data.retries[retryKey],deferred.retryAfterMs)});
+           await deliveryStore.put('retries',retryKey,{...deliveryStore.data.retries[retryKey],singleAI:parts.length===1&&text.trim()===originalText.trim(),aiDeferred:true,parserChecked:true,next:aiRetryDeadline(deliveryStore.data.retries[retryKey],deferred.retryAfterMs)});
            console.log('AI freight deferred',JSON.stringify({id:messageId,priority:['regional','gcc','other'][freightPriority(text)],reason:deferred.reason}));
            continue;
          }
@@ -1444,9 +1444,11 @@ async function connect(authDir=dir,candidate=false){
  const retryPending=async()=>{
   try{
    if(activeSocket===sock&&status==='connected'){
-    const due=Object.entries(deliveryStore.data.retries).filter(([,job])=>retryReady(job,getText(job.message?.message))).sort(([,a],[,b])=>deliveryPriority(getText(a.message.message),Number(a.message.messageTimestamp)*1000)-deliveryPriority(getText(b.message.message),Number(b.message.messageTimestamp)*1000)||Number(a.next)-Number(b.next)).slice(0,20);
+    const due=Object.entries(deliveryStore.data.retries).filter(([,job])=>retryReady(job,getText(job.message?.message))).filter(([,job])=>Date.now()-Number(job.message.messageTimestamp)*1000>=FREIGHT_RETENTION_MS||canRetryAI(job)).sort(([,a],[,b])=>deliveryPriority(getText(a.message.message),Number(a.message.messageTimestamp)*1000)-deliveryPriority(getText(b.message.message),Number(b.message.messageTimestamp)*1000)||Number(a.next)-Number(b.next)).slice(0,20);
     for(const [key,job] of due){
      if(Date.now()-Number(job.message.messageTimestamp)*1000>=FREIGHT_RETENTION_MS){await deliveryStore.remove('retries',key);console.warn('Ingest retry expired',key);continue;}
+     // A previous item may have consumed the last slot during this batch.
+     if(deliveryStore.data.retries[key]!==job||!canRetryAI(job))continue;
      await enqueueMessages({type:'notify',messages:[job.message]});
      lastDeliveryTick=Date.now();
     }

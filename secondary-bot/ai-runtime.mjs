@@ -112,7 +112,7 @@ async function extractFreightAd(message,{apiKey,fetchImpl=fetch,onDeferred=()=>{
  }
  if(Date.now()-windowAt>=3600000){windowAt=Date.now();windowCalls=0;}
  if(Date.now()-minuteAt>=60000){minuteAt=Date.now();minuteCalls=0;}
- const hourLimit=fallback?20:100,minuteLimit=fallback?1:provider==='groq'?2:Infinity,concurrencyLimit=fallback?1:provider==='groq'?1:3;
+ const {hourLimit,minuteLimit,concurrencyLimit}=limits(provider);
  if(inFlight>=concurrencyLimit||windowCalls>=hourLimit||minuteCalls>=minuteLimit){
   lastStatus='rate_limited';
   onDeferred({reason:lastStatus,retryAfterMs:Math.max(15000,windowCalls>=hourLimit?windowAt+3600000-Date.now():0,minuteCalls>=minuteLimit?minuteAt+60000-Date.now():0)});
@@ -155,7 +155,23 @@ async function extractFreightAd(message,{apiKey,fetchImpl=fetch,onDeferred=()=>{
  finally{inFlight--;}
 }
 
- return {getAIStatus,extractFreightAd};
+ function limits(provider){
+ const hourLimit=fallback?20:100,minuteLimit=fallback?1:provider==='groq'?2:Infinity,concurrencyLimit=fallback?1:provider==='groq'?1:3;
+  return {hourLimit,minuteLimit,concurrencyLimit};
+ }
+ // A read-only probe for already parsed, single-message retries.
+ function available(text,now){
+  const {provider,model}=configuration(override);
+  const safe=redactContacts(text);
+  const saved=cache.get(provider+'\n'+model+'\n'+safe);
+  if(saved&&now-saved.at<86400000)return true;
+  const {hourLimit,minuteLimit,concurrencyLimit}=limits(provider);
+  return now>=cooldownUntil&&inFlight<concurrencyLimit&&
+   (windowCalls<hourLimit||now-windowAt>=3600000)&&
+   (minuteCalls<minuteLimit||now-minuteAt>=60000)&&
+   (provider!=='groq'||!groqTokenWait(model,safe,now));
+ }
+ return {getAIStatus,extractFreightAd,available};
 }
 const primary=createRuntime();
 const fallbackRuntimes=new Map();
@@ -183,4 +199,11 @@ export async function extractFreightAd(message,{apiKey,fetchImpl=fetch,onDeferre
  if(recovered){console.info('AI_FALLBACK_RESULT',JSON.stringify({provider:backup.getAIStatus().provider,publish:recovered.publish}));return recovered;}
  onDeferred(backupDeferred&&backupDeferred.retryAfterMs<primaryDeferred.retryAfterMs?backupDeferred:primaryDeferred);
  return null;
+}
+
+export function canRetryAI(job,now=Date.now()){
+ if(!job?.aiDeferred||!job.singleAI||!job.parserChecked)return true;
+ const text=String(job.message?.message?.conversation||'').trim().slice(0,4000);
+ if(!text||process.env.AI_ENABLED!=='true'||!configuration().apiKey)return true;
+ return primary.available(text,now)||Boolean(configuredFallback()?.available(text,now));
 }
