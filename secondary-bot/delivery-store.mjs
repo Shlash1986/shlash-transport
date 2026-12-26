@@ -30,8 +30,10 @@ export async function createDeliveryStore(path,now=()=>Date.now()){
      }
     }
    }
-   await measure('/data').catch(()=>{});
-   console.info('Delivery volume file bytes',JSON.stringify(sizes));
+   // Disk diagnostics must never hold up durable recovery or the HTTP listener.
+   void measure('/data').then(()=>{
+    console.info('Delivery volume file bytes',JSON.stringify(sizes));
+   }).catch(()=>console.warn('Delivery volume measurement incomplete'));
   }
   try{
    const bytes=await readFile(path);
