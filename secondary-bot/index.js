@@ -3,7 +3,7 @@ import {socketLogger} from './safe-logging.mjs';
 import {createDeliveryStore,FREIGHT_RETENTION_MS} from './delivery-store.mjs';
 import {createHash} from 'node:crypto';
 import {createChannelReader,acceptsFreightSource,isChannelJid,channelMessageId} from './channel-reader.mjs';
-import {canRetryAI,extractFreightAd,getAIStatus,isFreightCandidate} from './ai-runtime.mjs';
+import {trackDeferredParts,canRetryAI,extractFreightAd,getAIStatus,isFreightCandidate} from './ai-runtime.mjs';
 import {createPriorityMessageQueue} from './priority-queue.mjs';
 import {createBufferRecovery,definitelyUnsent} from './connection-recovery.mjs';
 import {createOfflineDrain} from './offline-drain.mjs';
@@ -1333,13 +1333,15 @@ async function connect(authDir=dir,candidate=false){
        retryKey=jid+':'+sourceMessageId;
        const previousRetry=deliveryStore.data.retries[retryKey];
        // Respect persisted AI cooldown even when a channel replays a message.
-       if(previousRetry?.aiDeferred&&!retryReady(previousRetry,originalText)){
+       if(previousRetry?.aiDeferred&&(!retryReady(previousRetry,originalText)||
+          (previousRetry.message?.message?.conversation===originalText&&!canRetryAI(previousRetry)))){
         completed=false;messageCompleted=false;continue;
        }
        await deliveryStore.put('retries',retryKey,{message:{key:m.key,messageTimestamp:Number(m.messageTimestamp||Date.now()/1000),message:{conversation:originalText}},attempts:(previousRetry?.attempts||0)+1,next:Date.now()+Math.min(900000,30000*2**Math.min(previousRetry?.attempts||0,5))});
        const sender=fromChannel?'':m.key.fromMe?(sock.user?.id||m.key.participantAlt||m.key.participant||''):(m.key.participantAlt||m.key.participant||'');
        const senderPhone=fromChannel?null:contactFromJid(sender)||((isFreightCandidate(originalText)||hasAvailableVehicle(originalText)||parse(originalText).kind!=='unknown')?await resolveSenderPhone(sock,m):null);
        const parts=freightParts(originalText,senderPhone);
+       const waitingAI=[];let otherFailure=false;
        for(let partIndex=0;partIndex<parts.length;partIndex++){
        const text=parts[partIndex];
        const messageId=parts.length>1?sourceMessageId+':part:'+(partIndex+1):sourceMessageId;
@@ -1367,6 +1369,7 @@ async function connect(authDir=dir,candidate=false){
          // Queue priority already schedules regional freight; never block an AI slot solely by country.
          const ai=await extractFreightAd(text,{onDeferred:reason=>{deferred=reason;}});
          if(deferred){
+           waitingAI.push(text);
            completed=false;messageCompleted=false;
            await deliveryStore.put('retries',retryKey,{...deliveryStore.data.retries[retryKey],singleAI:parts.length===1&&text.trim()===originalText.trim(),aiDeferred:true,parserChecked:true,next:aiRetryDeadline(deliveryStore.data.retries[retryKey],deferred.retryAfterMs)});
            console.log('AI freight deferred',JSON.stringify({id:messageId,priority:['regional','gcc','other'][freightPriority(text)],reason:deferred.reason}));
@@ -1391,7 +1394,7 @@ async function connect(authDir=dir,candidate=false){
        if(isTruck)delete body.p_publish;
        const rpc=isTruck?'publish_whatsapp_truck_available':'ingest_whatsapp_pilot';
        const {response,result}=await ingestFreight(rpc,body);
-       if(!response.ok){completed=false;messageCompleted=false;lastPublishError='Ingest HTTP '+response.status;console.error('Ingest failed',response.status,result.slice(0,300));continue;}
+       if(!response.ok){otherFailure=true;completed=false;messageCompleted=false;lastPublishError='Ingest HTTP '+response.status;console.error('Ingest failed',response.status,result.slice(0,300));continue;}
        const outcome=JSON.parse(result);
        console.log('Freight ingest result',JSON.stringify({id:messageId,...outcome}));
        const adId=outcome.published_load_id||outcome.published_truck_id;
@@ -1409,9 +1412,10 @@ async function connect(authDir=dir,candidate=false){
          const sent=await sendNumberedChannelAd(sock,channel,finalParsed,text.slice(0,1200),adId,messageId);
          if(sent?.key?.id)publishedChannel++;
        }else{lastPublishError='Channel unresolved';console.error(lastPublishError);}
-       }catch(e){completed=false;messageCompleted=false;lastPublishError=String(e);console.error('Freight part error',JSON.stringify({id:messageId,error:String(e)}));}
+       }catch(e){otherFailure=true;completed=false;messageCompleted=false;lastPublishError=String(e);console.error('Freight part error',JSON.stringify({id:messageId,error:String(e)}));}
        finally{if(freightKey)inFlightFreightTexts.delete(freightKey);freightKey=null;}
        }
+       if(waitingAI.length)trackDeferredParts(deliveryStore.data.retries[retryKey],waitingAI,otherFailure);
      }catch(e){completed=false;messageCompleted=false;lastPublishError=String(e);console.error('Freight processing error',String(e));}
      finally{if(freightKey)inFlightFreightTexts.delete(freightKey);if(retryKey&&messageCompleted)await deliveryStore.remove('retries',retryKey);}
    }
