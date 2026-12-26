@@ -94,3 +94,23 @@ test('saturated providers skip repeated queue work but preserve cache, expiry an
  assert.equal(ai.canRetryAI(pending,Date.now()+61000),true);
  assert.equal(calls,3);
 });
+
+test('multipart retries wait for capacity, while cached parts and mixed failures remain actionable',async()=>{
+ const ai=await runtime();
+ const job={aiDeferred:true,parserChecked:true,singleAI:false};
+ let calls=0;
+ const options={fetchImpl:async()=>{calls++;return success();}};
+ for(const suffix of [' تفاح',' موز',' عنب'])await ai.extractFreightAd(freight+suffix,options);
+ const parts=[freight+' قمح',freight+' أرز'];
+ const track=(j,p,failed=false)=>ai.trackDeferredParts(j,p,failed);
+ track(job,parts);
+ assert.equal(ai.canRetryAI(job),false);
+ assert.equal(ai.canRetryAI(job,Date.now()+61000),true);
+ assert.equal(ai.canRetryAI({...job}),true); // restart: re-evaluate once
+ assert.equal(JSON.stringify(job).includes('قمح'),false);
+ const cached={...job};track(cached,[...parts,freight+' عنب']);
+ assert.equal(ai.canRetryAI(cached),true);
+ const mixed={...job};track(mixed,parts,true);
+ assert.equal(ai.canRetryAI(mixed),true);
+ assert.equal(calls,3);
+});

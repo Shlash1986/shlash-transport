@@ -201,7 +201,19 @@ export async function extractFreightAd(message,{apiKey,fetchImpl=fetch,onDeferre
  return null;
 }
 
+// Only complete passes can prove that every remaining part needs AI.
+// Weak keys follow the lifetime of the durable job without persisting extra text.
+const waitingParts=new WeakMap();
+export function trackDeferredParts(job,parts,otherFailure){
+ if(!job?.aiDeferred||job.singleAI||otherFailure||!parts.length)return;
+ waitingParts.set(job,parts.map(text=>redactContacts(text.trim().slice(0,4000))));
+}
 export function canRetryAI(job,now=Date.now()){
+ const parts=waitingParts.get(job);
+ if(parts&&process.env.AI_ENABLED==='true'&&configuration().apiKey){
+  const backup=configuredFallback();
+  return parts.some(text=>primary.available(text,now)||backup?.available(text,now));
+ }
  if(!job?.aiDeferred||!job.singleAI||!job.parserChecked)return true;
  const text=String(job.message?.message?.conversation||'').trim().slice(0,4000);
  if(!text||process.env.AI_ENABLED!=='true'||!configuration().apiKey)return true;
