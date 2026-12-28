@@ -8,7 +8,7 @@ const compress=promisify(gzip);
 const decompress=promisify(gunzip);
 
 const CLEANUP_INTERVAL_MS=60*1000;
-export const FREIGHT_RETENTION_MS=60*60*1000;
+export const FREIGHT_RETENTION_MS=6*60*60*1000;
 
 // The Railway volume survives restarts. Never persist credentials or media keys.
 export async function createDeliveryStore(path,now=()=>Date.now()){
