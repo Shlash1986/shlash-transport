@@ -1224,7 +1224,7 @@ async function connect(authDir=dir,candidate=false){
  const {state,saveCreds}=await publisherAuthState.open(authDir);
  const version=await resolveWaVersion();
  console.log('WA_PROTOCOL_VERSION',version?version.join('.'):'bundled');
- const sock=makeWASocket({...(version?{version}:{}),logger:socketLogger,auth:state,printQRInTerminal:false,markOnlineOnConnect:false,syncFullHistory:false,shouldSyncHistoryMessage:()=>false,getMessage:async(key)=>{const entry=recentMessages.get(String(key?.remoteJid||'')+':'+String(key?.id||''));return entry&&isRecent(entry.at)?entry.message:undefined;}});
+ const sock=makeWASocket({...(version?{version}:{}),logger:socketLogger,auth:state,printQRInTerminal:false,markOnlineOnConnect:false,keepAliveIntervalMs:30000,syncFullHistory:false,shouldSyncHistoryMessage:()=>false,getMessage:async(key)=>{const entry=recentMessages.get(String(key?.remoteJid||'')+':'+String(key?.id||''));return entry&&isRecent(entry.at)?entry.message:undefined;}});
  if(candidate)pendingSocket=sock;else activeSocket=sock;
  sock.ev.on('creds.update',saveCreds);
  const recovery=createBufferRecovery({sock,isActive:()=>activeSocket===sock&&status==='connected'});
