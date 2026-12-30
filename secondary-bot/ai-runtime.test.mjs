@@ -131,9 +131,90 @@ test('transient AI limits expose retry timing while permanent failures do not qu
  const limited={fetchImpl:async()=>({ok:false,status:429,headers:{get:()=> '120'}}),onDeferred:reason=>deferred.push(reason)};
  await ai.extractFreightAd(freight,limited);await ai.extractFreightAd(freight,limited);
  assert.equal(deferred.length,2);assert(deferred.every(d=>d.reason==='http_429'&&d.retryAfterMs>110000));
- for(const fetchImpl of [async()=>({ok:false,status:401}),async()=>({ok:true,json:async()=>({choices:[{finish_reason:'stop',message:{content:'bad json'}}]})})]){
+ for(const fetchImpl of [async()=>({ok:false,status:400}),async()=>({ok:true,json:async()=>({choices:[{finish_reason:'stop',message:{content:'bad json'}}]})})]){
   ai=await runtime(groq);deferred.length=0;
   assert.equal(await ai.extractFreightAd(freight,{fetchImpl,onDeferred:reason=>deferred.push(reason)}),null);
   assert.equal(deferred.length,0);
+ }
+});
+
+test('provider overload cooldown also defers other candidates and uses Retry-After',async()=>{
+ const ai=await runtime(groq),clock=Date.now;let now=clock();Date.now=()=>now;
+ let calls=0;const deferred=[];
+ const options={fetchImpl:async()=>++calls===1?{ok:false,status:503,headers:new Headers({'Retry-After':'120'})}:response(),onDeferred:d=>deferred.push(d)};
+ try{
+  assert.equal(await ai.extractFreightAd(freight,options),null);
+  now+=61000;
+  assert.equal(await ai.extractFreightAd(freight+' براد',options),null);
+  assert.equal(calls,1);
+  assert.deepEqual(deferred,[{reason:'http_503',retryAfterMs:120000},{reason:'http_503',retryAfterMs:59000}]);
+  now+=59000;
+  assert.deepEqual(await ai.extractFreightAd(freight,options),result);
+  assert.equal(calls,2);
+ }finally{Date.now=clock;}
+});
+
+test('repeated short 429 hints do not defeat exponential backoff',async()=>{
+ const ai=await runtime(groq),clock=Date.now;let now=clock();Date.now=()=>now;
+ let calls=0;const deferred=[];
+ const options={fetchImpl:async()=>{calls++;return {ok:false,status:429,headers:new Headers({'Retry-After':'1'})};},onDeferred:d=>deferred.push(d)};
+ try{
+  await ai.extractFreightAd(freight,options);
+  now+=60000;await ai.extractFreightAd(freight,options);
+  now+=60000;await ai.extractFreightAd(freight,options);
+  assert.equal(calls,2);
+  assert.deepEqual(deferred.map(({retryAfterMs})=>retryAfterMs),[60000,120000,60000]);
+ }finally{Date.now=clock;}
+});
+
+test('Groq runs at most one network request at a time',async()=>{
+ const ai=await runtime(groq);let release,calls=0;const deferred=[];
+ const fetchImpl=async()=>{calls++;return new Promise(resolve=>{release=resolve;});};
+ const pending=ai.extractFreightAd(freight,{fetchImpl});
+ try{
+  assert.equal(await ai.extractFreightAd(freight+' براد',{fetchImpl,onDeferred:d=>deferred.push(d)}),null);
+  assert.equal(calls,1);
+  assert.equal(deferred[0].reason,'rate_limited');
+ }finally{release(response());}
+ assert.deepEqual(await pending,result);
+});
+
+test('401 preserves the intake record for administrative recovery',async()=>{
+ const ai=await runtime(groq);const deferred=[];
+ assert.equal(await ai.extractFreightAd(freight,{fetchImpl:async()=>({ok:false,status:401}),onDeferred:d=>deferred.push(d)}),null);
+ assert.deepEqual(deferred,[{reason:'http_401',retryAfterMs:300000}]);
+});
+
+test('positive but inadequate Groq token headroom delays a queued candidate before any API call',async()=>{
+ const ai=await runtime(groq),clock=Date.now;let now=clock();Date.now=()=>now;
+ const deferred=[];let calls=0;
+ const options={fetchImpl:async()=>++calls===1?{...response(),headers:new Headers({
+  'x-ratelimit-remaining-tokens':'1200','x-ratelimit-limit-tokens':'8000','x-ratelimit-reset-tokens':'7.66s'
+ })}:response(),onDeferred:d=>deferred.push(d)};
+ try{
+  assert.deepEqual(await ai.extractFreightAd(freight,options),result);
+  assert.deepEqual(await ai.extractFreightAd(freight,options),result); // cache does not consume quota
+  now+=2000;
+  assert.equal(await ai.extractFreightAd(freight+' براد',options),null);
+  assert.equal(calls,1);
+  assert.deepEqual(deferred,[{reason:'provider_token_headroom',retryAfterMs:5660}]);
+  assert.equal(ai.getAIStatus().providerQuotaDeferrals,1);
+  now+=5660;
+  assert.deepEqual(await ai.extractFreightAd(freight+' براد',options),result);
+  assert.equal(calls,2);
+ }finally{Date.now=clock;}
+});
+
+test('ample Groq token headroom and invalid token headers do not impose extra waits',async()=>{
+ for(const headers of [
+  {'x-ratelimit-remaining-tokens':'7300','x-ratelimit-limit-tokens':'8000','x-ratelimit-reset-tokens':'15s'},
+  {'x-ratelimit-remaining-tokens':'1200','x-ratelimit-reset-tokens':'not a duration'},
+  {'x-ratelimit-remaining-tokens':'1200','x-ratelimit-limit-tokens':'1200','x-ratelimit-reset-tokens':'15s'}
+ ]){
+  const ai=await runtime(groq);let calls=0;
+  const options={fetchImpl:async()=>{calls++;return {...response(),headers:new Headers(headers)};}};
+  assert.deepEqual(await ai.extractFreightAd(freight,options),result);
+  assert.deepEqual(await ai.extractFreightAd(freight+' براد',options),result);
+  assert.equal(calls,2);
  }
 });
