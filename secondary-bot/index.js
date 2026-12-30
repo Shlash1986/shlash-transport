@@ -1347,7 +1347,7 @@ async function connect(authDir=dir,candidate=false){
        const messageId=parts.length>1?sourceMessageId+':part:'+(partIndex+1):sourceMessageId;
        const cacheKey=jid+':'+messageId;
        if(isRecent(deliveryStore.data.processed[cacheKey]))continue;
-       freightKey=null;
+       freightKey=null;let contentKey=null;
        try{
        const candidateContact=phone(text)||senderPhone||contactFromJid(sender);
         const rejectedKey=candidateContact?"reject:"+createHash("sha256").update(JSON.stringify([normalize(text),candidateContact])).digest("hex"):null;
@@ -1365,7 +1365,7 @@ async function connect(authDir=dir,candidate=false){
        }
        let finalParsed=preliminary;
        if(!finalParsed.publishable&&isFreightCandidate(text)&&(phone(text)||senderPhone||contactFromJid(sender))){
-         let deferred=null;
+         contentKey="text:"+createHash("sha256").update(JSON.stringify([normalize(text),candidateContact])).digest("hex");if(isRecent(deliveryStore.data.processed[contentKey])){messageDiagnostics.duplicate++;console.log('Freight content duplicate skipped.');await markProcessed(cacheKey);continue;}await markProcessed(contentKey);let deferred=null;
          // Queue priority already schedules regional freight; never block an AI slot solely by country.
          const ai=await extractFreightAd(text,{onDeferred:reason=>{deferred=reason;}});
          if(deferred){
@@ -1413,7 +1413,7 @@ async function connect(authDir=dir,candidate=false){
          if(sent?.key?.id)publishedChannel++;
        }else{lastPublishError='Channel unresolved';console.error(lastPublishError);}
        }catch(e){otherFailure=true;completed=false;messageCompleted=false;lastPublishError=String(e);console.error('Freight part error',JSON.stringify({id:messageId,error:String(e)}));}
-       finally{if(freightKey)inFlightFreightTexts.delete(freightKey);freightKey=null;}
+       finally{if(freightKey)inFlightFreightTexts.delete(freightKey);freightKey=null;if(!messageCompleted&&contentKey)await deliveryStore.remove('processed',contentKey);}
        }
        if(waitingAI.length)trackDeferredParts(deliveryStore.data.retries[retryKey],waitingAI,otherFailure);
      }catch(e){completed=false;messageCompleted=false;lastPublishError=String(e);console.error('Freight processing error',String(e));}
