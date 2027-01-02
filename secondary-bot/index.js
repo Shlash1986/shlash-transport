@@ -13,6 +13,7 @@ import {classifyListingCandidate} from './listing-category-candidates.mjs';
 import {createFreightGroupSignals} from './freight-group-signals.mjs';
 import {createRegionalPublisher} from './regional-channel-publisher.mjs';
 import {createDirectoryPublisher,isDirectoryPost} from './channel-directory-post.mjs';
+import {autoPublicationBlocked} from './auto-publication-guard.mjs';
 const ARABIC_DIGITS                        = { "٠":"0","١":"1","٢":"2","٣":"3","٤":"4","٥":"5","٦":"6","٧":"7","٨":"8","٩":"9","۰":"0","۱":"1","۲":"2","۳":"3","۴":"4","۵":"5","۶":"6","۷":"7","۸":"8","۹":"9" };
 function normalize(input=""){ return String(input).replace(/[A-Z]/g,c=>c.toLowerCase()).replace(/[٠-٩۰-۹]/g,d=>ARABIC_DIGITS[d]||d).replace(/[ـ\u064B-\u065F\u0670]/g,"").replace(/ی/g,"ي").replace(/ک/g,"ك").replace(/ہ/g,"ه").replace(/[إأآ]/g,"ا").replace(/ى/g,"ي").replace(/ؤ/g,"و").replace(/ئ/g,"ي").replace(/\s+/g," ").trim(); }
 const cityCountry = new Map               ();
@@ -1331,7 +1332,9 @@ async function connect(authDir=dir,candidate=false){
         }
         if(!process.env.SUPABASE_URL||!process.env.SUPABASE_ANON_KEY||!process.env.TRUCKLINK_INGEST_TOKEN){completed=false;console.log('Publishing credentials missing');continue;}
        retryKey=jid+':'+sourceMessageId;
-       const previousRetry=deliveryStore.data.retries[retryKey];
+       const intakeBlocked=autoPublicationBlocked({text:originalText,fromMe:!!m.key?.fromMe});
+        if(intakeBlocked){messageDiagnostics.rejected++;console.info('AUTO_PUBLICATION_BLOCKED',intakeBlocked);await markProcessed(retryKey);continue;}
+        const previousRetry=deliveryStore.data.retries[retryKey];
        // Respect persisted AI cooldown even when a channel replays a message.
        if(previousRetry?.aiDeferred&&(!retryReady(previousRetry,originalText)||
           (previousRetry.message?.message?.conversation===originalText&&!canRetryAI(previousRetry)))){
@@ -1379,7 +1382,9 @@ async function connect(authDir=dir,candidate=false){
          if(recovered){finalParsed=recovered;console.log('AI freight recovered',JSON.stringify({id:m.key.id,kind:recovered.kind}));}
        }
        if(!phone(text)&&preliminary.kind!=='unknown')console.log('Sender contact resolution',JSON.stringify({id:m.key.id,resolved:!!(senderPhone||contactFromJid(sender))}));
-       const shouldPublish=finalParsed.publishable&&(finalParsed.kind!=='load'||finalParsed.confidence>=0.86);
+       const blocked=autoPublicationBlocked({text:originalText,parsed:finalParsed,ownJid:sock.user?.id,protectedNumbers:process.env.PROTECTED_CONTACT_NUMBERS,fromMe:!!m.key?.fromMe});
+        if(blocked){messageDiagnostics.rejected++;console.info('AUTO_PUBLICATION_BLOCKED',blocked);await markProcessed(cacheKey);continue;}
+        const shouldPublish=finalParsed.publishable&&(finalParsed.kind!=='load'||finalParsed.confidence>=0.86);
        if(!shouldPublish){messageDiagnostics.rejected++;const reason=finalParsed.reason||'low_confidence';messageDiagnostics.reasons[reason]=(messageDiagnostics.reasons[reason]||0)+1;console.log('Freight skipped',JSON.stringify({id:m.key.id,kind:finalParsed.kind,reason:finalParsed.reason||'low_confidence'}));if(finalParsed.kind==='unknown')continue;}
        if(shouldPublish){
          const key=createHash('sha256').update(normalize(text).replace(/[\p{P}\p{S}\s]+/gu,' ').trim()+'|'+finalParsed.load.contact_phone).digest('hex');
@@ -1430,7 +1435,7 @@ async function connect(authDir=dir,candidate=false){
    const jid=String(m.key?.remoteJid||''),text=getText(m.message),stamp=Number(m.messageTimestamp||0)*1000;
    if(!text||!acceptsFreightSource(jid,EXCLUDED_GROUPS,ownChannelJids())||!Number.isFinite(stamp)||stamp<=0||stamp>Date.now()+60000||Date.now()-stamp>=FREIGHT_RETENTION_MS)continue;
    if(jid.endsWith('@g.us')&&isRelayText(text))continue;
-   if(isChannelJid(jid)&&m.key?.fromMe)continue;
+   if(autoPublicationBlocked({text,fromMe:!!m.key?.fromMe}))continue;
    const id=isChannelJid(jid)?channelMessageId(m):m.key?.id;
    if(!id)continue;
    const key=jid+':'+id;
